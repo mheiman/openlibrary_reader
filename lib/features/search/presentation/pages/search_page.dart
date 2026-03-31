@@ -714,6 +714,7 @@ class _SearchPageState extends State<SearchPage> {
                         value: _searchFilter,
                         isExpanded: true,
                         underline: const SizedBox.shrink(),
+                        dropdownColor: Theme.of(context).colorScheme.surface,
                         items: SearchFilter.values.map((filter) {
                           return DropdownMenuItem(
                             value: filter,

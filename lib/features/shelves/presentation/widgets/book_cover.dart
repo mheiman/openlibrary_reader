@@ -180,17 +180,34 @@ class _BookCoverState extends State<BookCover> {
             ],
 
             // Book title
-            Text(
-              widget.book.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.grey[300],
-                    fontWeight: FontWeight.w500,
-                    fontSize: titleFontSize,
-                    height: 1.2,
-                  ),
-              textAlign: TextAlign.center,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final style =
+                    Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.grey[300],
+                          fontWeight: FontWeight.w500,
+                          fontSize: titleFontSize,
+                          height: 1.2,
+                        );
+                // If the 2-line wrap produces a tiny second line (< 25% of
+                // width), it's an ugly mid-word break — use 1 line instead.
+                final tp = TextPainter(
+                  text: TextSpan(text: widget.book.title, style: style),
+                  maxLines: 2,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                )..layout(maxWidth: constraints.maxWidth);
+                final lines = tp.computeLineMetrics();
+                final useOneLine = lines.length == 2 &&
+                    lines[1].width / constraints.maxWidth < 0.25;
+                return Text(
+                  widget.book.title,
+                  maxLines: useOneLine ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                  textAlign: TextAlign.center,
+                );
+              },
             ),
           ],
         );

@@ -150,6 +150,7 @@ class _LoginFormState extends State<LoginForm> {
                             style: TextStyle(fontSize: 16),
                           ),
                   ),
+                  /*  Disable OAuth login for now
                   const SizedBox(height: 24),
                   Text('or',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -173,7 +174,7 @@ class _LoginFormState extends State<LoginForm> {
                       ),
                     ),
                   ),
-
+                  */
                   // Manual code entry button - only visible if OAuth flow is active
                   if (_hasActiveOAuthFlow) ...[
                     const SizedBox(height: 8),

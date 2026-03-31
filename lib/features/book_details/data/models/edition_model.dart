@@ -95,13 +95,23 @@ abstract class EditionModel with _$EditionModel {
 
     // Extract availability information
     String? availability;
-    // Check for Internet Archive ID (indicates borrowable/readable)
-    if (data['ocaid'] != null && (data['ocaid'] as String).isNotEmpty) {
-      availability = 'borrow';
+    // Check the nested availability object first — it contains an authoritative
+    // status string (e.g. "borrow_available", "previewOnly", "open", etc.)
+    final availabilityObj = data['availability'];
+    if (availabilityObj is Map) {
+      final status = availabilityObj['status'] as String?;
+      if (status != null && status != 'previewOnly') {
+        availability = status;
+      }
+      // 'previewOnly' is intentionally left as null so canBorrow returns false
     }
-    // Check lending_identifier_s field
+    // Fall back to heuristics when the availability object is absent
     else if (data['lending_identifier_s'] != null) {
       availability = 'borrow_available';
+    }
+    // Check for Internet Archive ID (indicates borrowable/readable)
+    else if (data['ocaid'] != null && (data['ocaid'] as String).isNotEmpty) {
+      availability = 'borrow';
     }
     // Check for full text availability
     else if (data['has_fulltext'] == true) {

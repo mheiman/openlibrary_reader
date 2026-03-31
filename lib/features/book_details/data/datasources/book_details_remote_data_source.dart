@@ -165,12 +165,50 @@ class BookDetailsRemoteDataSource {
         }
       }
 
+      // Filter out preview-only editions by checking actual lending status
+      // for any edition that only has an ocaid (the editions endpoint doesn't
+      // distinguish "borrow" from "previewOnly" — we need the availability API).
+      await _filterPreviewOnlyEditions(editions);
+
       return editions;
     } on DioException catch (e) {
       throw NetworkException(e.message ?? 'Network error fetching editions');
     } catch (e) {
       if (e is ServerException) rethrow;
       throw ServerException('Failed to fetch editions: $e');
+    }
+  }
+
+  /// Removes editions that are preview-only by batch-checking the availability
+  /// API for any editions whose availability was inferred from ocaid alone.
+  Future<void> _filterPreviewOnlyEditions(List<EditionModel> editions) async {
+    final toCheck = editions
+        .where((e) => e.availability == 'borrow')
+        .map((e) => e.editionId)
+        .where((id) => id.isNotEmpty)
+        .toList();
+
+    if (toCheck.isEmpty) return;
+
+    try {
+      final ids = toCheck.join(',');
+      final url =
+          '${ApiConstants.openLibraryBaseUrl}/availability/v2?type=openlibrary_edition&ids=$ids';
+      final response = await dioClient.get(url);
+
+      if (response.statusCode == 200) {
+        final availData = response.data as Map<String, dynamic>;
+        editions.removeWhere((e) {
+          if (e.availability != 'borrow') return false;
+          final avail = availData[e.editionId] as Map<String, dynamic>?;
+          if (avail == null) return false;
+          return avail['is_lendable'] == false && avail['is_readable'] == false;
+        });
+      }
+    } catch (e) {
+      // If the availability check fails, keep all editions rather than
+      // blocking the user from seeing any options.
+      LoggingService.error('Error checking edition availability: $e');
     }
   }
 

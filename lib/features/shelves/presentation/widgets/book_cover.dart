@@ -52,6 +52,7 @@ class _BookCoverState extends State<BookCover> {
   late final SettingsNotifier _settingsNotifier;
   bool _isMoving = false;
   int _currentUrlIndex = 0;
+  int _refreshCounter = 0;
   late List<String> _coverUrls;
   Timer? _loanBadgeRefreshTimer;
 
@@ -74,7 +75,7 @@ class _BookCoverState extends State<BookCover> {
   void didUpdateWidget(BookCover oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Reset URL index if book changed
-    if (oldWidget.book.editionId != widget.book.editionId) {
+    if (oldWidget.book != widget.book) {
       _currentUrlIndex = 0;
       _coverUrls = widget.book.coverImageUrls;
     }
@@ -316,12 +317,10 @@ class _BookCoverState extends State<BookCover> {
   Future<void> _handleDoubleTap() async {
     // Force reload of edition data and clear cached cover
     try {
-      // Clear cached cover image
-      final coverUrl = widget.book.coverImageUrl;
+      // Evict all candidate cover URLs from cache before refreshing
       final bookTitle = widget.book.title;
-
-      if (coverUrl != null) {
-        await CachedNetworkImage.evictFromCache(coverUrl);
+      for (final url in _coverUrls) {
+        await CachedNetworkImage.evictFromCache(url);
       }
 
       // Trigger single book/shelf refresh to reload data
@@ -329,6 +328,14 @@ class _BookCoverState extends State<BookCover> {
         book: widget.book,
         shelfKey: widget.currentShelfKey,
       );
+
+      // Force _CoverImageLoader to recreate so it re-fetches the evicted image
+      if (mounted) {
+        setState(() {
+          _currentUrlIndex = 0;
+          _refreshCounter++;
+        });
+      }
 
       if (!mounted) return;
 
@@ -382,7 +389,7 @@ class _BookCoverState extends State<BookCover> {
       clipBehavior: Clip.antiAlias,
       borderRadius: BorderRadius.circular(2.0),
       child: _CoverImageLoader(
-        key: ValueKey('$coverUrl-$_currentUrlIndex'),
+        key: ValueKey('$coverUrl-$_currentUrlIndex-$_refreshCounter'),
         imageUrl: coverUrl,
         onPlaceholderDetected: _tryNextCoverUrl,
         placeholderBuilder: () => _buildPlaceholder(context),

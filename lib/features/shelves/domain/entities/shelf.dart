@@ -23,6 +23,7 @@ class Shelf extends Equatable {
   final bool isVisible;
   final int displayOrder; // Order to display shelf in UI
   final DateTime? lastSynced;
+  final String? errorMessage; // Non-null when the shelf failed to load from the API
 
   const Shelf({
     required this.key,
@@ -36,6 +37,7 @@ class Shelf extends Equatable {
     this.isVisible = true,
     this.displayOrder = 0,
     this.lastSynced,
+    this.errorMessage,
   }) : totalCount = totalCount ?? books.length;
 
   @override
@@ -51,6 +53,7 @@ class Shelf extends Equatable {
         isVisible,
         displayOrder,
         lastSynced,
+        errorMessage,
       ];
 
   /// Get number of books in shelf (total from API, not just loaded)
@@ -58,6 +61,7 @@ class Shelf extends Equatable {
 
   /// Check if shelf needs refresh (stale after 6 hours)
   bool get isStale {
+    if (errorMessage != null) return true; // Error shelves always need a retry
     if (lastSynced == null) return true;
     final now = DateTime.now();
     final difference = now.difference(lastSynced!);
@@ -156,6 +160,7 @@ class Shelf extends Equatable {
     bool? isVisible,
     int? displayOrder,
     DateTime? lastSynced,
+    String? errorMessage,
   }) {
     return Shelf(
       key: key ?? this.key,
@@ -169,6 +174,7 @@ class Shelf extends Equatable {
       isVisible: isVisible ?? this.isVisible,
       displayOrder: displayOrder ?? this.displayOrder,
       lastSynced: lastSynced ?? this.lastSynced,
+      errorMessage: errorMessage ?? this.errorMessage,
     );
   }
 }

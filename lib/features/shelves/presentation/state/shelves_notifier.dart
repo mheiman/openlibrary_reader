@@ -416,23 +416,42 @@ class ShelvesNotifier extends ChangeNotifier {
             forceRefresh: forceRefresh,
           );
 
-          if (shelfResult.isRight()) {
-            final shelf = (shelfResult as Right).value as Shelf;
-            loadedShelves.add(shelf);
-
-            // Emit state with shelves loaded so far
-            // Book lists will be empty until they finish loading
-            _emit(
-              ShelvesLoaded(
-                List.from(loadedShelves),
-                bookLists: [],
-                isRefreshing: true,
-              ),
-            );
-          }
+          shelfResult.fold(
+            (failure) {
+              // Create an error placeholder so the tab always appears and the
+              // user gets a clear message rather than a silently missing shelf.
+              final config = DefaultShelves.getByKey(shelfKey);
+              if (config != null) {
+                loadedShelves.add(config.toShelf().copyWith(
+                  errorMessage:
+                      "Couldn't retrieve shelf from Open Library. Please try again.",
+                ));
+              }
+            },
+            (shelf) {
+              loadedShelves.add(shelf);
+            },
+          );
         } catch (e) {
-          // Continue with other shelves
-          continue;
+          // Also create a placeholder on unexpected exceptions
+          final config = DefaultShelves.getByKey(shelfKey);
+          if (config != null) {
+            loadedShelves.add(config.toShelf().copyWith(
+              errorMessage:
+                  "Couldn't retrieve shelf from Open Library. Please try again.",
+            ));
+          }
+        }
+
+        // Emit state with shelves loaded so far
+        if (loadedShelves.isNotEmpty) {
+          _emit(
+            ShelvesLoaded(
+              List.from(loadedShelves),
+              bookLists: [],
+              isRefreshing: true,
+            ),
+          );
         }
       }
 

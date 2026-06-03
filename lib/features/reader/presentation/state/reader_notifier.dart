@@ -26,6 +26,9 @@ class ReaderNotifier extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Emit an error state (used when IA ID resolution fails before initializeReader).
+  void setError(String message) => _emit(ReaderError(message));
+
   /// Initialize reader
   Future<void> initializeReader({
     required String bookId,

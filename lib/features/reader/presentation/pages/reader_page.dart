@@ -15,6 +15,7 @@ import '../../../../core/services/visual_adjustments_service.dart';
 import '../../../../core/storage/preferences_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../authentication/data/datasources/auth_remote_data_source.dart';
+import '../../../book_details/data/datasources/book_details_remote_data_source.dart';
 import '../../../settings/presentation/state/settings_notifier.dart';
 import '../../../settings/presentation/state/settings_state.dart';
 import '../../../shelves/domain/entities/book.dart';
@@ -92,14 +93,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _overlayInserted = true;
     });
 
-    _notifier.initializeReader(
-      bookId: widget.bookId,
-      workId: widget.workId ?? widget.bookId,
-      title: widget.title ?? 'Reading',
-    );
-
-    // Persist this route so the app can return here after an OS-triggered cold start.
-    _saveRestoreRoute();
+    if (_isEditionId(widget.bookId)) {
+      // Tapped from shelf without a cached IA ID — resolve it during loading.
+      _resolveAndInitialize(widget.bookId);
+    } else {
+      _notifier.initializeReader(
+        bookId: widget.bookId,
+        workId: widget.workId ?? widget.bookId,
+        title: widget.title ?? 'Reading',
+      );
+      // Persist this route so the app can return here after an OS-triggered cold start.
+      _saveRestoreRoute(widget.bookId);
+    }
   }
 
   @override
@@ -817,7 +822,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   /// Persist the current reader route to SharedPreferences so that a cold start
   /// (OS-killed process) can navigate back here automatically.
-  void _saveRestoreRoute() {
+  /// Returns true when [id] is an OpenLibrary edition key (e.g. OL12345M),
+  /// meaning the reader was opened before the IA ID was resolved.
+  static bool _isEditionId(String id) => RegExp(r'^OL\d+M$').hasMatch(id);
+
+  /// Fetches the IA ID from the edition details and then initialises the reader.
+  /// Called when we navigated immediately (before having the IA ID) to avoid
+  /// blocking the user on the shelf page.
+  Future<void> _resolveAndInitialize(String editionId) async {
+    try {
+      final bookDetails = await getIt<BookDetailsRemoteDataSource>()
+          .fetchBookDetails(editionId: editionId);
+      final iaId = bookDetails.ocaid;
+      if (!mounted) return;
+      if (iaId == null || iaId.isEmpty) {
+        _notifier.setError('This book is not available for reading');
+        return;
+      }
+      _saveRestoreRoute(iaId);
+      _notifier.initializeReader(
+        bookId: iaId,
+        workId: widget.workId ?? iaId,
+        title: widget.title ?? 'Reading',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _notifier.setError('Failed to load book: $e');
+    }
+  }
+
+  void _saveRestoreRoute(String bookId) {
     try {
       final queryParams = <String, String>{};
       if (widget.title?.isNotEmpty == true) queryParams['title'] = widget.title!;
@@ -830,7 +864,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
 
       final uri = Uri(
-        path: '/reader/${widget.bookId}',
+        path: '/reader/$bookId',
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
       );
 

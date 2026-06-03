@@ -51,6 +51,8 @@ class _BookCoverState extends State<BookCover> {
   late final ShelvesNotifier _shelvesNotifier;
   late final SettingsNotifier _settingsNotifier;
   bool _isMoving = false;
+  // Shared across all BookCover instances — prevents opening multiple readers.
+  static bool _isNavigating = false;
   int _currentUrlIndex = 0;
   int _refreshCounter = 0;
   late List<String> _coverUrls;
@@ -217,91 +219,58 @@ class _BookCoverState extends State<BookCover> {
   }
 
   Future<void> _handleTap() async {
-    try {
-      String editionIdToUse = widget.book.editionId;
+    // Static lock — shared across all BookCover instances so that tapping
+    // different covers quickly cannot push multiple reader pages.
+    if (_isNavigating) return;
+    _isNavigating = true;
 
-      // If no edition ID, fetch editions and pick the best one
-      if (editionIdToUse.isEmpty) {
+    try {
+      String editionId = widget.book.editionId;
+
+      // If no edition ID is cached, fetch the best readable edition first.
+      // This only happens for books that arrived without a logged_edition.
+      if (editionId.isEmpty) {
         final getEditions = getIt<GetEditions>();
         final result = await getEditions(workId: widget.book.workId);
 
-        await result.fold(
-          (failure) {
-            throw Exception(
-                'Failed to fetch editions: ${failure.message}');
-          },
-          (editions) async {
-            if (editions.isEmpty) {
-              throw Exception('No editions available');
-            }
-
-            // Pick the best edition: readable/borrowable with oldest publication year
-            final readableEditions =
-                editions.where((e) => e.canBorrow).toList();
-
-            if (readableEditions.isEmpty) {
+        String? resolved;
+        result.fold(
+          (failure) =>
+              throw Exception('Failed to fetch editions: ${failure.message}'),
+          (editions) {
+            final readable = editions.where((e) => e.canBorrow).toList();
+            if (readable.isEmpty) {
               throw Exception('No readable editions available');
             }
-
-            // Sort by publication year (oldest first)
-            readableEditions.sort((a, b) {
-              final yearA = _parseYear(a.publishDate);
-              final yearB = _parseYear(b.publishDate);
-              if (yearA == null && yearB == null) return 0;
-              if (yearA == null) return 1;
-              if (yearB == null) return -1;
-              return yearA.compareTo(yearB);
+            readable.sort((a, b) {
+              final ya = _parseYear(a.publishDate);
+              final yb = _parseYear(b.publishDate);
+              if (ya == null && yb == null) return 0;
+              if (ya == null) return 1;
+              if (yb == null) return -1;
+              return ya.compareTo(yb);
             });
-
-            editionIdToUse = readableEditions.first.editionId;
+            resolved = readable.first.editionId;
           },
         );
+        editionId = resolved ?? '';
       }
 
-      // Fetch edition details to get IA ID
-      final bookDetailsDataSource =
-          getIt<BookDetailsRemoteDataSource>();
-      final bookDetails = await bookDetailsDataSource.fetchBookDetails(
-        editionId: editionIdToUse,
+      if (editionId.isEmpty || !mounted) return;
+
+      // Navigate immediately with the edition ID.  The reader page detects
+      // that it has an edition ID (not an IA ID) and resolves the IA ID during
+      // its own loading phase, so the user sees the reader instantly.
+      unawaited(_maybeMoveToReadingShelf());
+      // await keeps _isNavigating true for the full reader session so no other
+      // cover can be tapped while the reader is open.
+      await context.push(
+        '/reader/$editionId'
+        '?title=${Uri.encodeComponent(widget.book.title)}'
+        '&coverImageId=${widget.book.coverImageId ?? ''}'
+        '&coverEditionId=${widget.book.coverEditionId ?? widget.book.editionId}'
+        '&workId=${widget.book.workId}',
       );
-
-      // Extract IA ID from book details
-      final iaId = bookDetails.ocaid;
-
-      if (!mounted) return;
-
-      // Move to Reading shelf if setting is enabled and book is not already there
-      final settingsState = _settingsNotifier.state;
-      if (settingsState is SettingsLoaded &&
-          settingsState.settings.moveToReading &&
-          widget.currentShelfKey != 'currently-reading') {
-        // Move book to "currently-reading" shelf
-        await _shelvesNotifier.moveBookToShelf(
-          book: widget.book,
-          targetShelfKey: 'currently-reading',
-        );
-      }
-
-      if (!mounted) return;
-
-      if (iaId != null && iaId.isNotEmpty) {
-        // Navigate to reader with book information for loading overlay
-        // ignore: use_build_context_synchronously
-        context.push(
-          '/reader/$iaId?title=${Uri.encodeComponent(widget.book.title)}'
-          '&coverImageId=${widget.book.coverImageId ?? ''}'
-          '&coverEditionId=${widget.book.coverEditionId ?? widget.book.editionId}'
-          '&workId=${widget.book.workId}',
-        );
-      } else {
-        // ignore: use_build_context_synchronously
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This book is not available for reading'),
-            duration: Duration(seconds: 8),
-          ),
-        );
-      }
     } catch (e) {
       if (!mounted) return;
       // ignore: use_build_context_synchronously
@@ -311,7 +280,23 @@ class _BookCoverState extends State<BookCover> {
           duration: const Duration(seconds: 8),
         ),
       );
+    } finally {
+      _isNavigating = false;
     }
+  }
+
+  Future<void> _maybeMoveToReadingShelf() async {
+    try {
+      final settingsState = _settingsNotifier.state;
+      if (settingsState is SettingsLoaded &&
+          settingsState.settings.moveToReading &&
+          widget.currentShelfKey != 'currently-reading') {
+        await _shelvesNotifier.moveBookToShelf(
+          book: widget.book,
+          targetShelfKey: 'currently-reading',
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _handleDoubleTap() async {

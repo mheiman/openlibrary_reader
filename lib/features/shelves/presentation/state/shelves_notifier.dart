@@ -420,11 +420,13 @@ class ShelvesNotifier extends ChangeNotifier {
             (failure) {
               // Create an error placeholder so the tab always appears and the
               // user gets a clear message rather than a silently missing shelf.
+              // Set lastSynced to now so the shelf isn't immediately retried.
               final config = DefaultShelves.getByKey(shelfKey);
               if (config != null) {
                 loadedShelves.add(config.toShelf().copyWith(
                   errorMessage:
                       "Couldn't retrieve shelf from Open Library. Please try again.",
+                  lastSynced: DateTime.now(),
                 ));
               }
             },
@@ -439,6 +441,7 @@ class ShelvesNotifier extends ChangeNotifier {
             loadedShelves.add(config.toShelf().copyWith(
               errorMessage:
                   "Couldn't retrieve shelf from Open Library. Please try again.",
+              lastSynced: DateTime.now(),
             ));
           }
         }

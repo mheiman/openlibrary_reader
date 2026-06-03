@@ -84,21 +84,32 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
   }) async {
     try {
       if (forceRefresh) {
-        // Fetch just this shelf from server
-        final shelfModel = await remoteDataSource.fetchSingleShelf(shelfKey: shelfKey);
+        try {
+          // Fetch just this shelf from server
+          final shelfModel = await remoteDataSource.fetchSingleShelf(shelfKey: shelfKey);
 
-        // Apply stored sort order
-        final sortOrder = await localDataSource.getShelfSortOrder(shelfKey);
-        final sortAscending = await localDataSource.getShelfSortAscending(shelfKey);
-        final shelfWithSort = shelfModel.copyWith(
-          sortOrder: sortOrder,
-          sortAscending: sortAscending,
-        );
+          // Apply stored sort order
+          final sortOrder = await localDataSource.getShelfSortOrder(shelfKey);
+          final sortAscending = await localDataSource.getShelfSortAscending(shelfKey);
+          final shelfWithSort = shelfModel.copyWith(
+            sortOrder: sortOrder,
+            sortAscending: sortAscending,
+          );
 
-        // Update cache
-        await localDataSource.updateCachedShelf(shelfWithSort);
+          // Update cache
+          await localDataSource.updateCachedShelf(shelfWithSort);
 
-        return Right(shelfWithSort.toEntity());
+          return Right(shelfWithSort.toEntity());
+        } on ServerException catch (e) {
+          // Server error - preserve cached data so the UI doesn't go empty.
+          // Bump lastSynced to now so the shelf won't be retried for another 6 hours.
+          LoggingService.warning('getShelf($shelfKey) - server error, falling back to cache: ${e.message}');
+          return _cachedShelfOrFailure(shelfKey, ServerFailure(e.message));
+        } on NetworkException catch (e) {
+          LoggingService.warning('getShelf($shelfKey) - network error, falling back to cache: ${e.message}');
+          return _cachedShelfOrFailure(shelfKey, NetworkFailure(e.message));
+        }
+        // AuthException / NotFoundException are not caught here — they propagate to the outer handler.
       }
 
       // Try cache first
@@ -132,6 +143,21 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
       return Left(NotFoundFailure(e.message));
     } catch (e) {
       return Left(UnknownFailure('Failed to get shelf: $e'));
+    }
+  }
+
+  /// Returns the cached shelf (with lastSynced refreshed to now) or [failure] if no cache exists.
+  Future<Either<Failure, Shelf>> _cachedShelfOrFailure(
+    String shelfKey,
+    Failure failure,
+  ) async {
+    try {
+      final cachedShelf = await localDataSource.getCachedShelf(shelfKey);
+      final refreshed = cachedShelf.copyWith(lastSynced: DateTime.now());
+      await localDataSource.updateCachedShelf(refreshed);
+      return Right(refreshed.toEntity());
+    } on CacheException {
+      return Left(failure);
     }
   }
 

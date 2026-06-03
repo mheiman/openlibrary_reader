@@ -61,7 +61,6 @@ class Shelf extends Equatable {
 
   /// Check if shelf needs refresh (stale after 6 hours)
   bool get isStale {
-    if (errorMessage != null) return true; // Error shelves always need a retry
     if (lastSynced == null) return true;
     final now = DateTime.now();
     final difference = now.difference(lastSynced!);

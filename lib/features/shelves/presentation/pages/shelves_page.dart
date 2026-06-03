@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_constants.dart';
 import '../../../../core/router/navigation_extensions.dart';
+import '../../../../core/storage/preferences_service.dart';
 import '../../../settings/presentation/state/settings_notifier.dart';
 import '../../../settings/presentation/state/settings_state.dart';
 import '../../../settings/presentation/widgets/settings_drawer.dart';
@@ -48,6 +51,10 @@ class _ShelvesPageState extends State<ShelvesPage>
     _settingsNotifier.addListener(_onSettingsChanged);
     _shelvesNotifier.initialize();
     _settingsNotifier.loadSettings();
+
+    // After the first frame, reopen the reader if the app was cold-started while
+    // a book was open (OS killed the process while it was backgrounded).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeRestoreReader());
   }
 
   @override
@@ -66,6 +73,23 @@ class _ShelvesPageState extends State<ShelvesPage>
       // App is visible and running - refresh loans when returning from reader
       _shelvesNotifier.refreshUserLoans();
     }
+  }
+
+  /// On a cold start (OS killed the process while the reader was open), reopen
+  /// the reader automatically so the user doesn't have to navigate back manually.
+  ///
+  /// This fires only from [initState], which runs exactly once per [ShelvesPage]
+  /// instance — i.e., only during a cold start, never on a warm resume where the
+  /// existing [ShelvesPage] widget stays alive in the navigator stack.
+  void _maybeRestoreReader() {
+    if (!mounted) return;
+    try {
+      final savedRoute =
+          getIt<PreferencesService>().getString(ApiConstants.prefRestoreRoute);
+      if (savedRoute != null && savedRoute.isNotEmpty) {
+        context.push(savedRoute);
+      }
+    } catch (_) {}
   }
 
   void _onSettingsChanged() {

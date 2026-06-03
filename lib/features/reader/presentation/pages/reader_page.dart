@@ -9,8 +9,10 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_constants.dart';
 import '../../../../core/router/navigation_extensions.dart';
 import '../../../../core/services/visual_adjustments_service.dart';
+import '../../../../core/storage/preferences_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../authentication/data/datasources/auth_remote_data_source.dart';
 import '../../../settings/presentation/state/settings_notifier.dart';
@@ -95,6 +97,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       workId: widget.workId ?? widget.bookId,
       title: widget.title ?? 'Reading',
     );
+
+    // Persist this route so the app can return here after an OS-triggered cold start.
+    _saveRestoreRoute();
   }
 
   @override
@@ -110,6 +115,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _webViewController?.dispose();
 
     WakelockPlus.disable();
+
+    // Clear the restore route — the reader was closed intentionally so there
+    // is no need to reopen it on the next cold start.
+    try {
+      getIt<PreferencesService>()
+          .remove(ApiConstants.prefRestoreRoute)
+          .ignore();
+    } catch (_) {}
 
     super.dispose();
   }
@@ -800,6 +813,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
       },
     );
+  }
+
+  /// Persist the current reader route to SharedPreferences so that a cold start
+  /// (OS-killed process) can navigate back here automatically.
+  void _saveRestoreRoute() {
+    try {
+      final queryParams = <String, String>{};
+      if (widget.title?.isNotEmpty == true) queryParams['title'] = widget.title!;
+      if (widget.workId?.isNotEmpty == true) queryParams['workId'] = widget.workId!;
+      if (widget.coverImageId != null) {
+        queryParams['coverImageId'] = widget.coverImageId.toString();
+      }
+      if (widget.coverEditionId?.isNotEmpty == true) {
+        queryParams['coverEditionId'] = widget.coverEditionId!;
+      }
+
+      final uri = Uri(
+        path: '/reader/${widget.bookId}',
+        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+      );
+
+      getIt<PreferencesService>()
+          .setString(ApiConstants.prefRestoreRoute, uri.toString())
+          .ignore();
+    } catch (_) {}
   }
 
   Future<void> _reloadReader() async {

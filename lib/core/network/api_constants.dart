@@ -82,4 +82,5 @@ class ApiConstants {
   static const String prefShowLists = 'showLists';
   static const String prefSelectedList = 'selectedList';
   static const String prefDarkMode = 'darkMode';
+  static const String prefRestoreRoute = 'restoreRoute';
 }

@@ -114,9 +114,11 @@ flutter_native_splash:
   image: assets/splash/splash_logo@3x.png
 
   # Android 12+ specific configuration
+  # windowSplashScreenAnimatedIcon always applies a circular mask, so no image
+  # is set here — just the background color. Android shows the app launcher icon
+  # by default, which is already designed for adaptive-icon circular masking.
   android_12:
     color: "#F3EEE3"
-    image: assets/splash/splash_logo@3x.png
 
   # iOS configuration
   ios: true

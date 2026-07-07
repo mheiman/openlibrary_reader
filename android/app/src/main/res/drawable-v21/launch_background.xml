@@ -3,10 +3,7 @@
     <item>
         <bitmap android:gravity="fill" android:src="@drawable/background"/>
     </item>
-    <item
-        android:gravity="center"
-        android:width="400dp"
-        android:height="242dp">
-        <bitmap android:gravity="fill" android:src="@drawable/splash"/>
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/splash"/>
     </item>
 </layer-list>

@@ -93,6 +93,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _overlayInserted = true;
     });
 
+    // Ensure the session cookie is in memory and the WebView jar before the
+    // reader loads. This matters after OAuth login, where AuthRemoteDataSource
+    // never received the cookie directly.
+    _authDataSource.ensureCookiesLoaded();
+
     if (_isEditionId(widget.bookId)) {
       // Tapped from shelf without a cached IA ID — resolve it during loading.
       _resolveAndInitialize(widget.bookId);
@@ -508,9 +513,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 return NavigationActionPolicy.CANCEL;
               }
 
-              controller.loadUrl(
+              // Restart the checkout flow from the reader URL rather than
+              // navigating through the login page — the session cookie is now
+              // in memory and the WebView jar, so the borrow flow should
+              // succeed without hitting the login redirect again.
+              await controller.loadUrl(
                 urlRequest: URLRequest(
-                  url: navigationAction.request.url,
+                  url: WebUri(state.readerUrl),
                   headers: {'Cookie': cookieHeader},
                 ),
               );
@@ -878,6 +887,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final state = _notifier.state;
     if (state is! ReaderReady) return;
 
+    _loginRedirectCount = 0;
     _currentLoadingDomain = 'openlibrary.org';
     _startLoadingTimeout();
     setState(() {

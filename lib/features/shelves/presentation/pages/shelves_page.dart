@@ -87,7 +87,12 @@ class _ShelvesPageState extends State<ShelvesPage>
       final savedRoute =
           getIt<PreferencesService>().getString(ApiConstants.prefRestoreRoute);
       if (savedRoute != null && savedRoute.isNotEmpty) {
-        context.push(savedRoute);
+        // Add restored=true so the reader shows a confirmation dialog instead
+        // of immediately re-checking out the book.
+        final uri = Uri.parse(savedRoute);
+        final params = Map<String, String>.from(uri.queryParameters)
+          ..['restored'] = 'true';
+        context.push(uri.replace(queryParameters: params).toString());
       }
     } catch (_) {}
   }

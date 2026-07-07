@@ -144,6 +144,7 @@ class AppRouter {
                 ? int.tryParse(coverImageIdStr)
                 : null;
             final coverEditionId = state.uri.queryParameters['coverEditionId'];
+            final restored = state.uri.queryParameters['restored'] == 'true';
 
             return ReaderPage(
               bookId: bookId,
@@ -151,6 +152,7 @@ class AppRouter {
               workId: workId,
               coverImageId: coverImageId,
               coverEditionId: coverEditionId,
+              restored: restored,
             );
           },
         ),

@@ -30,6 +30,10 @@ class ReaderPage extends StatefulWidget {
   final String? title;
   final int? coverImageId;
   final String? coverEditionId;
+  /// True when the page is opened by the cold-start restore path rather than
+  /// by the user tapping a book. When set, a confirmation dialog is shown
+  /// before the checkout is initiated.
+  final bool restored;
 
   const ReaderPage({
     super.key,
@@ -38,6 +42,7 @@ class ReaderPage extends StatefulWidget {
     this.title,
     this.coverImageId,
     this.coverEditionId,
+    this.restored = false,
   });
 
   @override
@@ -98,7 +103,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // never received the cookie directly.
     _authDataSource.ensureCookiesLoaded();
 
-    if (_isEditionId(widget.bookId)) {
+    if (widget.restored) {
+      // Cold-start restore: ask the user before checking the book out again.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showLoanExpiredDialog(onKeepReading: _initializeFromRestore);
+      });
+    } else if (_isEditionId(widget.bookId)) {
       // Tapped from shelf without a cached IA ID — resolve it during loading.
       _resolveAndInitialize(widget.bookId);
     } else {
@@ -215,7 +225,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  void _showLoanExpiredDialog() {
+  void _initializeFromRestore() {
+    if (_isEditionId(widget.bookId)) {
+      _resolveAndInitialize(widget.bookId);
+    } else {
+      _notifier.initializeReader(
+        bookId: widget.bookId,
+        workId: widget.workId ?? widget.bookId,
+        title: widget.title ?? 'Reading',
+      );
+      _saveRestoreRoute(widget.bookId);
+    }
+  }
+
+  /// Shows the "Still reading?" dialog.
+  ///
+  /// [onKeepReading] overrides the default behaviour (reload the WebView) —
+  /// used by the cold-start restore path which must initialise the reader from
+  /// scratch rather than reloading an already-open WebView.
+  void _showLoanExpiredDialog({VoidCallback? onKeepReading}) {
     if (!mounted || _isLoanExpiredDialogShowing) return;
 
     _isLoanExpiredDialogShowing = true;
@@ -242,8 +270,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             onPressed: () async {
               Navigator.of(context).pop();
               _isLoanExpiredDialogShowing = false;
-              // Reload the book to get a fresh checkout
-              await _reloadReader();
+              if (onKeepReading != null) {
+                onKeepReading();
+              } else {
+                await _reloadReader();
+              }
             },
             child: const Text('Keep Reading'),
           ),
@@ -383,6 +414,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 return _buildReader(state);
               }
 
+              // Show the cover while the restore dialog is pending.
+              if (widget.restored) return _buildLoadingOverlay();
               return const SizedBox();
             },
           ),
@@ -587,38 +620,40 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           },
         ),
         if (_isLoading)
-          Positioned.fill(
-            child: Container(
-              color: Colors.black,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      height: MediaQuery.of(context).size.height * 0.35,
-                      child: _buildCoverImage(),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.only(top: 35.0),
-                      width: 250.0,
-                      child: LinearProgressIndicator(
-                        value: _progress,
-                      ),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.only(top: 10.0),
-                      child: Text(
-                        _loadMessage,
-                        style: const TextStyle(color: Colors.white54),
-                      ),
-                    ),
-                  ],
-                ),
+          Positioned.fill(child: _buildLoadingOverlay()),
+      ],
+    );
+  }
+
+  Widget _buildLoadingOverlay() {
+    return Container(
+      color: Colors.black,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.35,
+              child: _buildCoverImage(),
+            ),
+            Container(
+              margin: const EdgeInsets.only(top: 35.0),
+              width: 250.0,
+              child: LinearProgressIndicator(
+                value: _progress,
               ),
             ),
-          ),
-      ],
+            Container(
+              margin: const EdgeInsets.only(top: 10.0),
+              child: Text(
+                _loadMessage,
+                style: const TextStyle(color: Colors.white54),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

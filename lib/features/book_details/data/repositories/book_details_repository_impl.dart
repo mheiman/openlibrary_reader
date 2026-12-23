@@ -43,7 +43,7 @@ class BookDetailsRepositoryImpl extends BaseRepository implements BookDetailsRep
     // Get editions first, then get details for the first available edition
     try {
       final editionsResult = await getEditions(workId: workId);
-      return editionsResult.fold(
+      return await editionsResult.fold(
         (failure) => Left(failure),
         (editions) async {
           if (editions.isEmpty) {

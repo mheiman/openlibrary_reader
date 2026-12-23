@@ -104,10 +104,10 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
           // Server error - preserve cached data so the UI doesn't go empty.
           // Bump lastSynced to now so the shelf won't be retried for another 6 hours.
           LoggingService.warning('getShelf($shelfKey) - server error, falling back to cache: ${e.message}');
-          return _cachedShelfOrFailure(shelfKey, ServerFailure(e.message));
+          return await _cachedShelfOrFailure(shelfKey, ServerFailure(e.message));
         } on NetworkException catch (e) {
           LoggingService.warning('getShelf($shelfKey) - network error, falling back to cache: ${e.message}');
-          return _cachedShelfOrFailure(shelfKey, NetworkFailure(e.message));
+          return await _cachedShelfOrFailure(shelfKey, NetworkFailure(e.message));
         }
         // AuthException / NotFoundException are not caught here — they propagate to the outer handler.
       }

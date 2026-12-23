@@ -212,8 +212,10 @@ class AuthRemoteDataSource {
       throw const AuthException('No session cookie available');
     }
 
-    // Extract user ID from cookie
-    final RegExp userIdReg = RegExp(r'session=/people/(.*?)%2C');
+    // Extract user ID from cookie. Open Library may send the session value
+    // quoted, with commas escaped as octal \054 (session="/people/<id>\054..."),
+    // instead of unquoted and percent-encoded (session=/people/<id>%2C...).
+    final RegExp userIdReg = RegExp(r'session="?/people/([^%",;\\]+)');
     String userId = '';
 
     if (userIdReg.hasMatch(_cookieHeader!)) {

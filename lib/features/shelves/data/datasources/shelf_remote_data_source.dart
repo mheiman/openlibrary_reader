@@ -233,7 +233,10 @@ class ShelfRemoteDataSource {
 
   /// Extract user ID from cookie header
   String _extractUserIdFromCookie(String cookieHeader) {
-    final RegExp userIdReg = RegExp(r'session=/people/([^%]+)%');
+    // Open Library may send the session value quoted, with commas escaped
+    // as octal \054 (session="/people/<id>\054..."), instead of unquoted and
+    // percent-encoded (session=/people/<id>%2C...), so accept either form.
+    final RegExp userIdReg = RegExp(r'session="?/people/([^%",;\\]+)');
     if (userIdReg.hasMatch(cookieHeader)) {
       return userIdReg.firstMatch(cookieHeader)!.group(1) ?? '';
     }

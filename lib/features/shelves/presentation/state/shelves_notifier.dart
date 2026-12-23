@@ -418,6 +418,9 @@ class ShelvesNotifier extends ChangeNotifier {
 
           shelfResult.fold(
             (failure) {
+              LoggingService.warning(
+                'getShelf($shelfKey) failed: ${failure.runtimeType}: ${failure.message}',
+              );
               // Create an error placeholder so the tab always appears and the
               // user gets a clear message rather than a silently missing shelf.
               // Set lastSynced to now so the shelf isn't immediately retried.
@@ -617,6 +620,9 @@ class ShelvesNotifier extends ChangeNotifier {
 
       result.fold(
         (failure) {
+          LoggingService.warning(
+            'refreshShelf($shelfKey) failed: ${failure.runtimeType}: ${failure.message}',
+          );
           // On error, keep current data and clear refreshing flag
           _emit(
             ShelvesLoaded(

@@ -6,7 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:keep_screen_on/keep_screen_on.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_constants.dart';
@@ -134,7 +134,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
     _webViewController?.dispose();
 
-    WakelockPlus.disable();
+    KeepScreenOn.turnOff();
 
     // Clear the restore route — the reader was closed intentionally so there
     // is no need to reopen it on the next cold start.
@@ -426,7 +426,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final config = state.config;
 
     if (config.keepAwake) {
-      WakelockPlus.enable();
+      KeepScreenOn.turnOn();
     }
 
     return Stack(

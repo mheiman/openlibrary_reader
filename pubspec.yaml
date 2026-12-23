@@ -54,7 +54,7 @@ dependencies:
   logger: ^2.0.0
   connectivity_plus: ^7.0.0
   quiver: ^3.0.1
-  wakelock_plus: ^1.2.8
+  keep_screen_on: ^6.0.0
   package_info_plus: ^10.1.0
 
 dev_dependencies:

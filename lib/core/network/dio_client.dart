@@ -95,6 +95,7 @@ class DioClient {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
+      case DioExceptionType.transformTimeout:
         return const NetworkException(
           'The openlibrary.org server is not responding. Please check the site in your browser or try again later.',
         );

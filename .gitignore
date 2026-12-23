@@ -63,3 +63,8 @@ android/key.properties
 lib/core/network/local_config.dart
 /OAUTH_README.md
 /docs/README.md
+
+# Node tooling (not part of the app)
+/node_modules/
+/package.json
+/package-lock.json

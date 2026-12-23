@@ -21,6 +21,14 @@ void main() async {
   // Configure dependency injection
   configureDependencies();
 
+  // Call runApp() before the async init below. Blocking here (previously
+  // including a network call in authNotifier.initialize()) held the native
+  // launch screen on screen well past its normal transition — on iPad this
+  // showed as the logo rendering oversized/edge-to-edge for a second or so
+  // before snapping down to its actual size once Flutter's first frame
+  // finally appeared.
+  runApp(const MyApp());
+
   // Initialize services that need async initialization
   await getIt<PreferencesService>().init();
 
@@ -30,8 +38,6 @@ void main() async {
 
   // Set up deep link handling for OAuth callbacks
   _setupDeepLinkHandling(authNotifier);
-
-  runApp(const MyApp());
 }
 
 /// Set up deep link handling for OAuth callbacks

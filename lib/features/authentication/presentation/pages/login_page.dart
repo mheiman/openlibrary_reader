@@ -71,7 +71,11 @@ class _LoginPageState extends State<LoginPage> {
                 // App Logo/Title
                 Image.asset(
                   'assets/splash/splash_logo.png',
-                  width: 200,
+                  // The asset now has transparent padding baked in (so the
+                  // native splash screen doesn't render it edge-to-edge);
+                  // double the width here to keep the visible logo the same
+                  // effective size as before.
+                  width: 400,
                 ),
                 Text(
                   'Reader',

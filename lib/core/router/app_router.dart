@@ -45,15 +45,25 @@ class AppRouter {
 
         final authState = authNotifier.state;
         final isLoginPage = state.matchedLocation == AppRoutes.login;
+        final isSplashPage = state.matchedLocation == AppRoutes.splash;
         final isOAuthCallbackPage = state.matchedLocation == AppRoutes.oauthCallback;
+
+        // Auth status hasn't resolved yet (runApp() no longer waits for it —
+        // see main.dart) — hold on the splash page rather than letting
+        // ShelvesPage's builder run before we know whether the user is
+        // logged in.
+        if (authState is AuthInitial && !isSplashPage) {
+          return AppRoutes.splash;
+        }
 
         // If unauthenticated and not already on login page, redirect to login
         if (authState is Unauthenticated && !isLoginPage) {
           return AppRoutes.login;
         }
 
-        // If authenticated and on login or OAuth callback page, redirect to home
-        if (authState is Authenticated && (isLoginPage || isOAuthCallbackPage)) {
+        // If authenticated and on login, splash, or OAuth callback page, redirect to home
+        if (authState is Authenticated &&
+            (isLoginPage || isSplashPage || isOAuthCallbackPage)) {
           return AppRoutes.root;
         }
 
@@ -70,7 +80,7 @@ class AppRouter {
         GoRoute(
           path: AppRoutes.splash,
           name: 'splash',
-          builder: (context, state) => const _PlaceholderPage(title: 'Splash'),
+          builder: (context, state) => const _SplashPage(),
         ),
 
         // Authentication
@@ -256,6 +266,23 @@ class _OAuthCallbackPageState extends State<_OAuthCallbackPage> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Shown while [AuthNotifier] is still resolving its initial state (i.e.
+/// before main.dart's async init completes). Matches the native launch
+/// screen's background color so the handoff from it is seamless.
+class _SplashPage extends StatelessWidget {
+  const _SplashPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Color(0xFFF3EEE3),
+      body: Center(
+        child: CircularProgressIndicator(),
       ),
     );
   }

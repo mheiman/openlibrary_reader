@@ -110,8 +110,17 @@ flutter_native_splash:
   # Background color - matching old app (#F3EEE3)
   color: "#F3EEE3"
 
-  # Logo image
+  # Logo image. Includes 50% transparent horizontal padding baked in, so
+  # scaling it to fill the screen width (below) shows the logo at roughly
+  # half the screen's width on any device instead of edge-to-edge.
   image: assets/splash/splash_logo@3x.png
+
+  # Scale the image to the screen width (preserving aspect ratio) instead of
+  # showing it at a fixed point/dp size — keeps it proportioned consistently
+  # across phones and tablets rather than overflowing on small screens or
+  # looking tiny on large ones.
+  ios_content_mode: scaleAspectFit
+  android_gravity: fill_horizontal
 
   # Android 12+ specific configuration
   # windowSplashScreenAnimatedIcon always applies a circular mask, so no image

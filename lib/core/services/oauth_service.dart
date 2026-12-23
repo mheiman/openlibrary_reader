@@ -19,6 +19,12 @@ class OAuthService {
   final SecureStorageService secureStorage;
   final CookieManager cookieManager;
 
+  /// Cookies Open Library sets on login. `s3` carries encrypted Internet
+  /// Archive credentials required to authorize borrowing — without it,
+  /// general browsing works (session alone is enough) but the borrow flow
+  /// silently bounces back to the login page.
+  static const _cookieNames = ['session', 's3', 'pd', 'sfw'];
+
   OAuthService(this.dioClient, this.secureStorage)
     : cookieManager = CookieManager.instance();
 
@@ -347,7 +353,7 @@ class OAuthService {
         final cookies = response.headers['set-cookie'];
         if (cookies != null && cookies.isNotEmpty) {
           LoggingService.debug('🔑 [OAuth] Received cookies: $cookies');
-          await _setCookieHeader(cookies.join('; '));
+          await _setCookieHeader(cookies);
           LoggingService.debug('🔑 [OAuth] Session cookie stored successfully');
         } else {
           LoggingService.debug('🔑 [OAuth] No cookies received in response');
@@ -408,39 +414,53 @@ class OAuthService {
     }
   }
 
-  /// Set cookie header from Set-Cookie header value
-  Future<void> _setCookieHeader(String setCookieHeader) async {
-    final RegExp cookieReg = RegExp(r'session=([^;]+)');
-    if (cookieReg.hasMatch(setCookieHeader)) {
-      final match = cookieReg.firstMatch(setCookieHeader);
-      final sessionValue = match!.group(1)!;
+  /// Capture every cookie Open Library sets on login — not just `session`.
+  /// `s3` in particular carries the encrypted Internet Archive credentials
+  /// needed to authorize borrowing; without it the session still passes
+  /// general auth checks but the borrow flow bounces back to the login page.
+  Future<void> _setCookieHeader(List<String> setCookieHeaders) async {
+    final values = <String, String>{};
+    for (final header in setCookieHeaders) {
+      final firstPart = header.split(';').first.trim();
+      final eqIndex = firstPart.indexOf('=');
+      if (eqIndex <= 0) continue;
 
+      final name = firstPart.substring(0, eqIndex);
+      final value = firstPart.substring(eqIndex + 1);
+      if (_cookieNames.contains(name) && value.isNotEmpty) {
+        values[name] = value;
+      }
+    }
+
+    if (!values.containsKey('session')) return;
+
+    final url = WebUri(ApiConstants.openLibraryBaseUrl);
+    final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
+    final domain = uri.host;
+    final isSecure = uri.scheme == 'https';
+
+    for (final entry in values.entries) {
       // Save to secure storage as backup (survives hot reload and app restarts)
       try {
-        await secureStorage.write('session_cookie', sessionValue);
-        LoggingService.debug('🔑 [OAuth] Saved session cookie to secure storage');
+        await secureStorage.write('${entry.key}_cookie', entry.value);
+        LoggingService.debug('🔑 [OAuth] Saved ${entry.key} cookie to secure storage');
       } catch (e) {
-        LoggingService.warning('Failed to save OAuth cookie to secure storage: $e');
+        LoggingService.warning('Failed to save OAuth ${entry.key} cookie to secure storage: $e');
       }
 
       // Save cookie to cookie manager for WebView persistence
       try {
-        final url = WebUri(ApiConstants.openLibraryBaseUrl);
-        final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
-        final domain = uri.host;
-        final isSecure = uri.scheme == 'https';
-
         await cookieManager.setCookie(
           url: url,
-          name: 'session',
-          value: sessionValue,
+          name: entry.key,
+          value: entry.value,
           domain: domain,
           path: '/',
           isSecure: isSecure,
         );
-        LoggingService.debug('🔑 [OAuth] Saved session cookie to CookieManager (domain: $domain, secure: $isSecure)');
+        LoggingService.debug('🔑 [OAuth] Saved ${entry.key} cookie to CookieManager (domain: $domain, secure: $isSecure)');
       } catch (e) {
-        LoggingService.warning('Failed to save OAuth cookie to CookieManager: $e');
+        LoggingService.warning('Failed to save OAuth ${entry.key} cookie to CookieManager: $e');
       }
     }
   }
@@ -508,12 +528,14 @@ class OAuthService {
         }
       }
       
-      // Clear session cookie as well
+      // Clear session cookies as well
       try {
-        await secureStorage.delete('session_cookie');
-        LoggingService.debug('🔑 [OAuth] Session cookie cleared');
+        for (final name in _cookieNames) {
+          await secureStorage.delete('${name}_cookie');
+        }
+        LoggingService.debug('🔑 [OAuth] Session cookies cleared');
       } catch (e) {
-        LoggingService.warning('🔑 [OAuth] Failed to clear session cookie: $e');
+        LoggingService.warning('🔑 [OAuth] Failed to clear session cookies: $e');
       }
       
       LoggingService.debug('🔑 [OAuth] Token revocation process completed');

@@ -16,8 +16,21 @@ class AuthRemoteDataSource {
   final SecureStorageService secureStorage;
   final CookieManager cookieManager;
 
+  /// Cookies Open Library sets on login. `s3` carries encrypted Internet
+  /// Archive credentials required to authorize borrowing — without it,
+  /// general browsing works (session alone is enough) but the borrow flow
+  /// silently bounces back to the login page.
+  static const _cookieNames = ['session', 's3', 'pd', 'sfw'];
+
+  /// Cookies that must be present for the borrow flow to work. `pd`/`sfw`
+  /// are legitimately blank for most accounts (they encode optional
+  /// preferences), so only `session` and `s3` are checked.
+  static const _requiredCookieNames = ['session', 's3'];
+
   String? _cookieHeader;
+  Set<String> _loadedCookieNames = {};
   bool _loggedIn = false;
+  bool _refreshingCookies = false;
 
   AuthRemoteDataSource(
     this.dioClient,
@@ -55,7 +68,7 @@ class AuthRemoteDataSource {
         // Extract cookies from response
         final cookies = response.headers['set-cookie'];
         if (cookies != null && cookies.isNotEmpty) {
-          await _setCookieHeader(cookies.join('; '));
+          await _setCookieHeader(cookies);
         }
         
         // Store credentials for auto-login
@@ -94,6 +107,7 @@ class AuthRemoteDataSource {
       // Clear cookies
       await cookieManager.deleteAllCookies();
       _cookieHeader = null;
+      _loadedCookieNames = {};
       _loggedIn = false;
 
       // Clear stored credentials and session
@@ -101,7 +115,10 @@ class AuthRemoteDataSource {
       await secureStorage.delete('password');
       await secureStorage.delete('userId');
       await secureStorage.delete('displayName');
-      await secureStorage.delete('session_cookie'); // Clear session cookie to prevent auto-login on hot reload
+      // Clear session cookies to prevent auto-login on hot reload
+      for (final name in _cookieNames) {
+        await secureStorage.delete('${name}_cookie');
+      }
       // NOTE: We intentionally do NOT clear 'last_oauth_callback' here
       // It should persist to prevent reprocessing old callbacks even after logout
       // It's only cleared when starting a NEW OAuth flow
@@ -196,7 +213,7 @@ class AuthRemoteDataSource {
     }
 
     // Extract user ID from cookie
-    final RegExp userIdReg = RegExp(r'session=/people/(.*)%2C');
+    final RegExp userIdReg = RegExp(r'session=/people/(.*?)%2C');
     String userId = '';
 
     if (userIdReg.hasMatch(_cookieHeader!)) {
@@ -236,80 +253,96 @@ class AuthRemoteDataSource {
   Future<void> _loadStoredCookies() async {
     try {
       final url = WebUri(ApiConstants.openLibraryBaseUrl);
+      final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
+      final domain = uri.host;
+      final isSecure = uri.scheme == 'https';
+
       final cookies = await cookieManager.getCookies(url: url);
+      final values = <String, String>{
+        for (final c in cookies)
+          if (_cookieNames.contains(c.name) && c.value.toString().isNotEmpty)
+            c.name: c.value.toString(),
+      };
 
-      if (cookies.isNotEmpty) {
-        final sessionCookie = cookies.firstWhere(
-          (c) => c.name == 'session',
-          orElse: () => Cookie(name: '', value: ''),
-        );
+      // Fill in anything missing from the WebView jar (e.g. after a fresh
+      // install or hot reload) from secure storage, and re-sync it into the
+      // jar so the WebView has the full cookie set OpenLibrary needs.
+      for (final name in _cookieNames) {
+        if (values.containsKey(name)) continue;
+        final stored = await secureStorage.read('${name}_cookie');
+        if (stored == null || stored.isEmpty) continue;
 
-        if (sessionCookie.value.isNotEmpty) {
-          _cookieHeader = 'session=${sessionCookie.value}';
-          return;
-        }
-      }
-
-      // Fallback: try secure storage (survives hot reload and app restarts)
-      final sessionValue = await secureStorage.read('session_cookie');
-      if (sessionValue != null && sessionValue.isNotEmpty) {
-        _cookieHeader = 'session=$sessionValue';
-
-        // Restore cookie to cookie manager so WebView can use it
+        values[name] = stored;
         try {
-          final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
-          final domain = uri.host;
-          final isSecure = uri.scheme == 'https';
-
           await cookieManager.setCookie(
             url: url,
-            name: 'session',
-            value: sessionValue,
+            name: name,
+            value: stored,
             domain: domain,
             path: '/',
             isSecure: isSecure,
           );
-        } catch (e) {
-        }
+        } catch (e) {}
+      }
+
+      if (values.containsKey('session')) {
+        _cookieHeader = values.entries.map((e) => '${e.key}=${e.value}').join('; ');
+        _loadedCookieNames = values.keys.toSet();
       } else {
         _cookieHeader = null;
+        _loadedCookieNames = {};
       }
     } catch (e) {
       _cookieHeader = null;
+      _loadedCookieNames = {};
     }
   }
 
-  /// Set cookie header from Set-Cookie header value
-  Future<void> _setCookieHeader(String setCookieHeader) async {
-    final RegExp cookieReg = RegExp(r'session=([^;]+)');
-    if (cookieReg.hasMatch(setCookieHeader)) {
-      final match = cookieReg.firstMatch(setCookieHeader);
-      final sessionValue = match!.group(1)!;
-      _cookieHeader = 'session=$sessionValue';
+  /// Capture every cookie Open Library sets on login — not just `session`.
+  /// `s3` in particular carries the encrypted Internet Archive credentials
+  /// needed to authorize borrowing; without it the session still passes
+  /// general auth checks but the borrow flow bounces back to the login page.
+  Future<void> _setCookieHeader(List<String> setCookieHeaders) async {
+    final values = <String, String>{};
+    for (final header in setCookieHeaders) {
+      final firstPart = header.split(';').first.trim();
+      final eqIndex = firstPart.indexOf('=');
+      if (eqIndex <= 0) continue;
 
+      final name = firstPart.substring(0, eqIndex);
+      final value = firstPart.substring(eqIndex + 1);
+      if (_cookieNames.contains(name) && value.isNotEmpty) {
+        values[name] = value;
+      }
+    }
+
+    if (!values.containsKey('session')) return;
+
+    _cookieHeader = values.entries.map((e) => '${e.key}=${e.value}').join('; ');
+    _loadedCookieNames = values.keys.toSet();
+
+    final url = WebUri(ApiConstants.openLibraryBaseUrl);
+    final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
+    final domain = uri.host;
+    final isSecure = uri.scheme == 'https';
+
+    for (final entry in values.entries) {
       // Save to secure storage as backup (survives hot reload)
       try {
-        await secureStorage.write('session_cookie', sessionValue);
-      } catch (e) {
-      }
+        await secureStorage.write('${entry.key}_cookie', entry.value);
+      } catch (e) {}
 
-      // Save cookie to cookie manager for persistence
+      // Save cookie to cookie manager so the WebView can use it
       try {
-        final url = WebUri(ApiConstants.openLibraryBaseUrl);
-        final uri = Uri.parse(ApiConstants.openLibraryBaseUrl);
-        final domain = uri.host;
-        final isSecure = uri.scheme == 'https';
-
         await cookieManager.setCookie(
           url: url,
-          name: 'session',
-          value: sessionValue,
+          name: entry.key,
+          value: entry.value,
           domain: domain,
           path: '/',
           isSecure: isSecure,
         );
-      } catch (e) {
-      }
+      } catch (e) {}
     }
   }
 
@@ -325,9 +358,46 @@ class AuthRemoteDataSource {
   }
 
   /// Ensure cookies are loaded (call this before using cookieHeader)
+  ///
+  /// If the loaded session is missing a cookie the borrow flow needs (e.g. an
+  /// older session captured before this app started saving `s3`), silently
+  /// re-authenticates in the background to pick up the full set — so the
+  /// user doesn't have to notice and manually log out and back in.
   Future<void> ensureCookiesLoaded() async {
     if (_cookieHeader == null) {
       await _loadStoredCookies();
+    }
+
+    if (_cookieHeader != null &&
+        !_requiredCookieNames.every(_loadedCookieNames.contains)) {
+      await _refreshMissingCookies();
+    }
+  }
+
+  /// Re-runs login with the stored credentials to refresh the full cookie
+  /// set. No-op if credentials aren't available (e.g. an OAuth-only login,
+  /// which doesn't persist a reusable password) — that case still falls back
+  /// to the reader's existing login-redirect recovery, which will prompt the
+  /// user rather than silently failing.
+  Future<void> _refreshMissingCookies() async {
+    if (_refreshingCookies) return;
+    _refreshingCookies = true;
+
+    try {
+      final credentials = await getStoredCredentials();
+      final username = credentials?['username'];
+      final password = credentials?['password'];
+      if (username == null || password == null) return;
+
+      LoggingService.debug(
+        'Session is missing required cookies (have: $_loadedCookieNames) '
+        '— refreshing via background login',
+      );
+      await login(username: username, password: password);
+    } catch (e) {
+      LoggingService.debug('Background cookie refresh failed: $e');
+    } finally {
+      _refreshingCookies = false;
     }
   }
 }

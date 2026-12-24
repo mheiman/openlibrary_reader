@@ -7,6 +7,8 @@
 .iconochive-info { display: none;}
 #donate_banner { display: none !important;}
 #theatre-ia-wrap ~ div { display: none !important;}
+/* Loan banner ("Return now" / "Renews automatically..."); toggled by toggleNav() */
+body.olNavHidden #IABookReaderMessageWrapper { display: none !important; }
 
 .br-mode-2up__leafs--right {-webkit-mask-image: -webkit-linear-gradient(0deg, rgba(0,0,0,0.9), rgba(0,0,0,0.45));}
 .br-mode-2up__leafs--left {-webkit-mask-image: -webkit-linear-gradient(180deg, rgba(0,0,0,0.9), rgba(0,0,0,0.45));}

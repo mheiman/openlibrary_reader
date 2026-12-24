@@ -94,7 +94,6 @@ function getTheaterNavElements() {
     if (!itemNav?.shadowRoot) return null;
     return {
         nav: itemNav.shadowRoot.querySelector('nav'),
-        header: itemNav.shadowRoot.querySelector('slot[name="header"]'),
     };
 }
 
@@ -105,8 +104,8 @@ function toggleNav(source) {
      OLReader.postMessage(JSON.stringify({type: 'ShowingNav'}));
      //tools
      if (els?.nav) $(els.nav).show();
-     //header
-     if (els?.header) $(els.header).show();
+     //header (loan banner) - see ia_reader.css
+     $(document.body).removeClass("olNavHidden");
      //footer
      if ($("div.BRfooter").is(":hidden")) $("div.BRfooter").fadeToggle("slow");
     } else {
@@ -114,8 +113,11 @@ function toggleNav(source) {
      br.onePage.autofit = 'height';
      //tools
      if (els?.nav) $(els.nav).hide();
-     //header
-     if (els?.header) $(els.header).hide();
+     //header (loan banner) - hidden via a CSS rule in ia_reader.css rather
+     //than by hiding iaux-item-navigator's header slot: the navigator rewrites
+     //that slot's inline style when its height changes, which immediately
+     //undid display:none.
+     $(document.body).addClass("olNavHidden");
      //footer
      if ($("div.BRfooter").is(":visible")) $("div.BRfooter").fadeToggle("slow");
     }

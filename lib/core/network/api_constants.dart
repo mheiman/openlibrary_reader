@@ -77,6 +77,8 @@ class ApiConstants {
   static const String prefCoverSize = 'coverSize';
   static const String prefSortOrder = 'sortOrder';
   static const String prefShelfVisibility = 'shelfVisibility';
+  /// Per-shelf visibility flag, stored as '${prefShelfVisible}_<shelfKey>'.
+  static const String prefShelfVisible = 'shelfVisible';
   static const String prefSearchSortOrder = 'searchSortOrder';
   static const String prefSearchSortAscending = 'searchSortAscending';
   static const String prefShowLists = 'showLists';

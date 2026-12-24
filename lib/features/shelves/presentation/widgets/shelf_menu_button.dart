@@ -125,7 +125,7 @@ class ShelfMenuButton extends StatelessWidget {
     final currentShelfKey = _findCurrentShelfKey(state);
 
     // Add shelf options
-    for (final shelf in state.shelves) {
+    for (final shelf in state.shelvesForMenu(currentShelfKey)) {
       menuItems.add(
         PopupMenuItem<String>(
           value: shelf.key,

@@ -58,6 +58,14 @@ class ShelvesLoaded extends ShelvesState {
       ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder));
   }
 
+  /// Shelves to offer in "move to shelf" menus: the ones the user has turned
+  /// on, plus [currentShelfKey] even if hidden, so it's clear where the book is.
+  List<Shelf> shelvesForMenu([String? currentShelfKey]) {
+    return shelves
+        .where((s) => s.isVisible || s.key == currentShelfKey)
+        .toList();
+  }
+
   /// Copy with method for easy state updates
   ShelvesLoaded copyWith({
     List<Shelf>? shelves,

@@ -73,6 +73,9 @@ abstract class ShelfRepository {
     required bool isVisible,
   });
 
+  /// Whether a shelf is currently set to be shown
+  Future<bool> isShelfVisible(String shelfKey);
+
   /// Clear all cached shelf data
   ///
   /// Returns success or failure

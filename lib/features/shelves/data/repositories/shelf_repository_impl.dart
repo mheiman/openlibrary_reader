@@ -88,13 +88,8 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
           // Fetch just this shelf from server
           final shelfModel = await remoteDataSource.fetchSingleShelf(shelfKey: shelfKey);
 
-          // Apply stored sort order
-          final sortOrder = await localDataSource.getShelfSortOrder(shelfKey);
-          final sortAscending = await localDataSource.getShelfSortAscending(shelfKey);
-          final shelfWithSort = shelfModel.copyWith(
-            sortOrder: sortOrder,
-            sortAscending: sortAscending,
-          );
+          // Apply stored sort order and visibility
+          final shelfWithSort = await _applyStoredSettings(shelfModel);
 
           // Update cache
           await localDataSource.updateCachedShelf(shelfWithSort);
@@ -115,7 +110,7 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
       // Try cache first
       try {
         final cachedShelf = await localDataSource.getCachedShelf(shelfKey);
-        final shelfEntity = cachedShelf.toEntity();
+        final shelfEntity = (await _applyStoredSettings(cachedShelf)).toEntity();
 
         // Return cached shelf regardless of staleness
         // The UI will check staleness and trigger refresh if needed
@@ -124,13 +119,8 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
         // No cache, fetch from server
         final shelfModel = await remoteDataSource.fetchSingleShelf(shelfKey: shelfKey);
 
-        // Apply stored sort order
-        final sortOrder = await localDataSource.getShelfSortOrder(shelfKey);
-        final sortAscending = await localDataSource.getShelfSortAscending(shelfKey);
-        final shelfWithSort = shelfModel.copyWith(
-          sortOrder: sortOrder,
-          sortAscending: sortAscending,
-        );
+        // Apply stored sort order and visibility
+        final shelfWithSort = await _applyStoredSettings(shelfModel);
 
         // Cache the shelf
         await localDataSource.updateCachedShelf(shelfWithSort);
@@ -153,7 +143,8 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
   ) async {
     try {
       final cachedShelf = await localDataSource.getCachedShelf(shelfKey);
-      final refreshed = cachedShelf.copyWith(lastSynced: DateTime.now());
+      final refreshed = (await _applyStoredSettings(cachedShelf))
+          .copyWith(lastSynced: DateTime.now());
       await localDataSource.updateCachedShelf(refreshed);
       return Right(refreshed.toEntity());
     } on CacheException {
@@ -320,6 +311,8 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
     required bool isVisible,
   }) async {
     try {
+      await localDataSource.setShelfVisible(shelfKey, isVisible);
+
       final shelf = await localDataSource.getCachedShelf(shelfKey);
       final updatedShelf = shelf.copyWith(isVisible: isVisible);
 
@@ -331,6 +324,11 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
     } catch (e) {
       return Left(UnknownFailure('Failed to update shelf visibility: $e'));
     }
+  }
+
+  @override
+  Future<bool> isShelfVisible(String shelfKey) {
+    return localDataSource.getShelfVisible(shelfKey);
   }
 
   @override
@@ -388,22 +386,27 @@ class ShelfRepositoryImpl extends BaseRepository implements ShelfRepository {
     }
   }
 
-  /// Helper: Apply stored sort orders to shelves
+  /// Helper: Apply stored sort orders and visibility to shelves
   Future<List<ShelfModel>> _applyStoredSortOrders(
     List<ShelfModel> shelves,
   ) async {
     final updatedShelves = <ShelfModel>[];
-
     for (var shelf in shelves) {
-      final sortOrder = await localDataSource.getShelfSortOrder(shelf.key);
-      final sortAscending = await localDataSource.getShelfSortAscending(shelf.key);
-      updatedShelves.add(shelf.copyWith(
-        sortOrder: sortOrder,
-        sortAscending: sortAscending,
-      ));
+      updatedShelves.add(await _applyStoredSettings(shelf));
     }
-
     return updatedShelves;
+  }
+
+  /// Helper: Apply a shelf's stored sort order and visibility.
+  ///
+  /// Shelves freshly fetched from the server default to visible, so this must
+  /// run before they're cached or shown.
+  Future<ShelfModel> _applyStoredSettings(ShelfModel shelf) async {
+    return shelf.copyWith(
+      sortOrder: await localDataSource.getShelfSortOrder(shelf.key),
+      sortAscending: await localDataSource.getShelfSortAscending(shelf.key),
+      isVisible: await localDataSource.getShelfVisible(shelf.key),
+    );
   }
 
   @override

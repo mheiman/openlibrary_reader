@@ -124,14 +124,57 @@ class ShelfLocalDataSource {
     try {
       final keys = preferencesService.getStringList(ApiConstants.prefShelfVisibility);
       if (keys != null && keys.isNotEmpty) {
-        return keys;
+        // Add any default shelves introduced since the list was saved (e.g.
+        // stopped-reading); whether they're shown is controlled separately by
+        // getShelfVisible().
+        return [
+          ...keys,
+          ...DefaultShelves.keys.where((k) => !keys.contains(k)),
+        ];
       }
 
       // Return default shelves
-      return ['currently-reading', 'want-to-read', 'already-read'];
+      return DefaultShelves.keys;
     } catch (e) {
       // Return default on error
-      return ['currently-reading', 'want-to-read', 'already-read'];
+      return DefaultShelves.keys;
+    }
+  }
+
+  /// Whether a shelf is shown, from preferences.
+  ///
+  /// Falls back to the visibility stored in the shelf cache (where it was kept
+  /// before it became a preference), then to the shelf's default.
+  Future<bool> getShelfVisible(String shelfKey) async {
+    try {
+      final stored = preferencesService.getBool(
+        '${ApiConstants.prefShelfVisible}_$shelfKey',
+      );
+      if (stored != null) return stored;
+    } catch (_) {}
+
+    try {
+      final data = await fileStorage.readJson(ApiConstants.shelfDataFileName);
+      final cached = data?[shelfKey];
+      if (cached is Map<String, dynamic> && cached['isVisible'] is bool) {
+        return cached['isVisible'] as bool;
+      }
+    } catch (_) {}
+
+    return DefaultShelves.getConfig(shelfKey)?.defaultVisible ?? true;
+  }
+
+  /// Save whether a shelf is shown
+  ///
+  /// Throws [CacheException] on failure
+  Future<void> setShelfVisible(String shelfKey, bool isVisible) async {
+    try {
+      await preferencesService.setBool(
+        '${ApiConstants.prefShelfVisible}_$shelfKey',
+        isVisible,
+      );
+    } catch (e) {
+      throw CacheException('Failed to save shelf visibility: $e');
     }
   }
 

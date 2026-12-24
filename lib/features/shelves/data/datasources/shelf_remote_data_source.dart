@@ -225,6 +225,12 @@ class ShelfRemoteDataSource {
         'olId': 3,
         'displayOrder': 2,
       },
+      'stopped-reading': {
+        'name': 'Stopped',
+        'olName': 'Stopped Reading',
+        'olId': 4,
+        'displayOrder': 3,
+      },
     };
 
     return shelfConfigs[key] ??

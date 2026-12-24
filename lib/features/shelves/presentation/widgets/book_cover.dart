@@ -520,7 +520,7 @@ class _BookCoverState extends State<BookCover> {
 
     // Add shelf options
     if (state is ShelvesLoaded) {
-      for (final shelf in state.shelves) {
+      for (final shelf in state.shelvesForMenu(actualCurrentShelfKey)) {
         menuItems.add(
           PopupMenuItem<String>(
             value: shelf.key,

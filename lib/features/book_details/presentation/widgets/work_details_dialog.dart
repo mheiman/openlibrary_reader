@@ -398,7 +398,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
           ),
           itemBuilder: (context) {
             final items = <PopupMenuEntry<String>>[];
-            for (final shelf in state.shelves) {
+            for (final shelf in state.shelvesForMenu(_currentShelfKey)) {
               items.add(
                 PopupMenuItem<String>(
                   value: shelf.key,
@@ -451,7 +451,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
           label: const Text('Add to your bookshelf'),
         ),
         itemBuilder: (context) {
-          return state.shelves.map((shelf) {
+          return state.shelvesForMenu().map((shelf) {
             return PopupMenuItem<String>(
               value: shelf.key,
               child: Text(shelf.name),

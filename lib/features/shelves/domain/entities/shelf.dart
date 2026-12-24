@@ -15,7 +15,7 @@ class Shelf extends Equatable {
   final String key; // Unique key (e.g., 'currently-reading', 'want-to-read')
   final String name; // Display name (e.g., 'Reading', 'To Read')
   final String olName; // OpenLibrary API name (e.g., 'Currently Reading')
-  final int olId; // OpenLibrary shelf ID (1=want, 2=reading, 3=already-read)
+  final int olId; // OpenLibrary shelf ID (1=want, 2=reading, 3=already-read, 4=stopped-reading)
   final List<Book> books;
   final int totalCount; // Total number of books (from API, may be > books.length due to pagination)
   final ShelfSortOrder sortOrder;
@@ -204,12 +204,39 @@ class DefaultShelves {
     displayOrder: 2,
   );
 
+  /// Hidden until the user turns it on in settings.
+  static const stoppedReading = ShelfConfig(
+    key: 'stopped-reading',
+    name: 'Stopped',
+    olName: 'Stopped Reading',
+    olId: 4,
+    displayOrder: 3,
+    defaultVisible: false,
+  );
+
   /// Get all default shelf configurations
   static List<ShelfConfig> get all => [
         wantToRead,
         currentlyReading,
         alreadyRead,
+        stoppedReading,
       ];
+
+  /// Keys of all default shelves, in the order they are fetched
+  static List<String> get keys => [
+        currentlyReading.key,
+        wantToRead.key,
+        alreadyRead.key,
+        stoppedReading.key,
+      ];
+
+  /// Get shelf configuration by key, or null if it isn't a default shelf
+  static ShelfConfig? getConfig(String key) {
+    for (final config in all) {
+      if (config.key == key) return config;
+    }
+    return null;
+  }
 
   /// Get shelf configuration by key
   static ShelfConfig? getByKey(String key) {
@@ -228,12 +255,16 @@ class ShelfConfig {
   final int olId;
   final int displayOrder;
 
+  /// Whether the shelf is shown until the user changes it in settings
+  final bool defaultVisible;
+
   const ShelfConfig({
     required this.key,
     required this.name,
     required this.olName,
     required this.olId,
     required this.displayOrder,
+    this.defaultVisible = true,
   });
 
   /// Convert to Shelf entity

@@ -416,37 +416,20 @@ class ShelvesNotifier extends ChangeNotifier {
             forceRefresh: forceRefresh,
           );
 
-          shelfResult.fold(
-            (failure) {
-              LoggingService.warning(
-                'getShelf($shelfKey) failed: ${failure.runtimeType}: ${failure.message}',
-              );
-              // Create an error placeholder so the tab always appears and the
-              // user gets a clear message rather than a silently missing shelf.
-              // Set lastSynced to now so the shelf isn't immediately retried.
-              final config = DefaultShelves.getByKey(shelfKey);
-              if (config != null) {
-                loadedShelves.add(config.toShelf().copyWith(
-                  errorMessage:
-                      "Couldn't retrieve shelf from Open Library. Please try again.",
-                  lastSynced: DateTime.now(),
-                ));
-              }
-            },
-            (shelf) {
-              loadedShelves.add(shelf);
-            },
-          );
+          if (shelfResult.isRight()) {
+            loadedShelves.add((shelfResult as Right).value as Shelf);
+          } else {
+            final failure = (shelfResult as Left).value as Failure;
+            LoggingService.warning(
+              'getShelf($shelfKey) failed: ${failure.runtimeType}: ${failure.message}',
+            );
+            final placeholder = await _errorPlaceholder(shelfKey);
+            if (placeholder != null) loadedShelves.add(placeholder);
+          }
         } catch (e) {
           // Also create a placeholder on unexpected exceptions
-          final config = DefaultShelves.getByKey(shelfKey);
-          if (config != null) {
-            loadedShelves.add(config.toShelf().copyWith(
-              errorMessage:
-                  "Couldn't retrieve shelf from Open Library. Please try again.",
-              lastSynced: DateTime.now(),
-            ));
-          }
+          final placeholder = await _errorPlaceholder(shelfKey);
+          if (placeholder != null) loadedShelves.add(placeholder);
         }
 
         // Emit state with shelves loaded so far
@@ -882,6 +865,21 @@ class ShelvesNotifier extends ChangeNotifier {
     }
   }
 
+  /// Error placeholder for a shelf that failed to load, so its tab still
+  /// appears with a clear message rather than the shelf silently going missing.
+  /// lastSynced is set to now so the shelf isn't immediately retried.
+  Future<Shelf?> _errorPlaceholder(String shelfKey) async {
+    final config = DefaultShelves.getConfig(shelfKey);
+    if (config == null) return null;
+    return config
+        .toShelf(isVisible: await repository.isShelfVisible(shelfKey))
+        .copyWith(
+          errorMessage:
+              "Couldn't retrieve shelf from Open Library. Please try again.",
+          lastSynced: DateTime.now(),
+        );
+  }
+
   /// Update shelf visibility
   Future<void> updateShelfVisibility({
     required String shelfKey,
@@ -892,18 +890,24 @@ class ShelvesNotifier extends ChangeNotifier {
       isVisible: isVisible,
     );
 
-    result.fold((failure) => _emit(ShelvesError(failure.message)), (
-      updatedShelf,
-    ) {
-      // Update the shelf in current state
-      if (_state is ShelvesLoaded) {
-        final currentState = _state as ShelvesLoaded;
-        final updatedShelves = currentState.shelves.map((shelf) {
-          return shelf.key == shelfKey ? updatedShelf : shelf;
-        }).toList();
-        _emit(currentState.copyWith(shelves: updatedShelves));
-      }
-    });
+    // The preference is saved before the cache is touched, so a failure here
+    // (e.g. a shelf that failed to load has no cache entry) doesn't lose the
+    // setting; just log it rather than replacing the shelves with an error.
+    result.fold(
+      (failure) => LoggingService.warning(
+        'updateShelfVisibility($shelfKey) - cache not updated: ${failure.message}',
+      ),
+      (_) {},
+    );
+
+    // Update the shelf in current state, keeping its books/error state
+    if (_state is ShelvesLoaded) {
+      final currentState = _state as ShelvesLoaded;
+      final updatedShelves = currentState.shelves.map((shelf) {
+        return shelf.key == shelfKey ? shelf.copyWith(isVisible: isVisible) : shelf;
+      }).toList();
+      _emit(currentState.copyWith(shelves: updatedShelves));
+    }
   }
 
   /// Refresh user loans from server

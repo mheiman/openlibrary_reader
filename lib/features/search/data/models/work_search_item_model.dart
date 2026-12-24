@@ -19,6 +19,9 @@ abstract class WorkSearchItemModel with _$WorkSearchItemModel {
     String? lendingEdition,
     String? availability,
     @Default([]) List<String> subjects,
+    /// Position in each series the work belongs to, by series key
+    /// (e.g. {"OL357664L": "28"}); empty string when the position is unknown
+    @Default({}) Map<String, String> seriesPositions,
   }) = _WorkSearchItemModel;
 
   factory WorkSearchItemModel.fromJson(Map<String, dynamic> json) =>
@@ -75,6 +78,20 @@ abstract class WorkSearchItemModel with _$WorkSearchItemModel {
           .toList();
     }
 
+    // Series: series_key and series_position are parallel lists (Open Library
+    // fills in "" for a missing position)
+    final seriesPositions = <String, String>{};
+    final seriesKeys = data['series_key'];
+    final positions = data['series_position'];
+    if (seriesKeys is List) {
+      for (var i = 0; i < seriesKeys.length; i++) {
+        final position =
+            positions is List && i < positions.length ? positions[i] : null;
+        seriesPositions[seriesKeys[i].toString()] =
+            position?.toString().trim() ?? '';
+      }
+    }
+
     return WorkSearchItemModel(
       workId: workId,
       title: data['title']?.toString() ?? '',
@@ -86,6 +103,7 @@ abstract class WorkSearchItemModel with _$WorkSearchItemModel {
       lendingEdition: lendingEdition,
       availability: availability,
       subjects: subjects,
+      seriesPositions: seriesPositions,
     );
   }
 }
@@ -104,6 +122,7 @@ extension WorkSearchItemModelExtension on WorkSearchItemModel {
       lendingEdition: lendingEdition,
       availability: availability,
       subjects: subjects,
+      seriesPositions: seriesPositions,
     );
   }
 }

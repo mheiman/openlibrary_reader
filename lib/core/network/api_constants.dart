@@ -11,6 +11,7 @@ class ApiConstants {
   static const String searchEndpoint = '/search.json';
   static const String worksEndpoint = '/works';
   static const String booksEndpoint = '/books';
+  static const String seriesEndpoint = '/series';
   static const String editionsEndpoint = '/editions.json';
   static const String accountEndpoint = '/account';
   static const String loanEndpoint = '/account/loan';

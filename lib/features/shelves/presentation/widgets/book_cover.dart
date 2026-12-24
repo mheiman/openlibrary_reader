@@ -34,6 +34,10 @@ class BookCover extends StatefulWidget {
   final bool showRelatedTitles;
   final bool showRemoveFromList;
 
+  /// Position in a series (e.g. "28"), shown as a numbered badge at the
+  /// top-left of the cover. Only set for series searches.
+  final String? seriesPosition;
+
   const BookCover({
     super.key,
     required this.book,
@@ -42,6 +46,7 @@ class BookCover extends StatefulWidget {
     this.showChangeEdition = true,
     this.showRelatedTitles = true,
     this.showRemoveFromList = false,
+    this.seriesPosition,
   });
 
   @override
@@ -104,6 +109,13 @@ class _BookCoverState extends State<BookCover> {
           right: 3,
           child: _buildMenuButton(context),
         ),
+        // Series position badge at top-left (series searches only)
+        if (widget.seriesPosition != null && widget.seriesPosition!.isNotEmpty)
+          Positioned(
+            top: 3,
+            left: 3,
+            child: _buildSeriesBadge(widget.seriesPosition!),
+          ),
         // Loan badge positioned at bottom-left
         Positioned(
           bottom: 3,
@@ -414,6 +426,30 @@ class _BookCoverState extends State<BookCover> {
         });
       }
     });
+  }
+
+  /// Series position in a circle (a pill for longer positions like "1.5"),
+  /// styled to match the loan badge
+  Widget _buildSeriesBadge(String position) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black87,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white54, width: 1.5),
+      ),
+      child: Text(
+        position,
+        style: const TextStyle(
+          fontSize: 12,
+          height: 1.0,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+      ),
+    );
   }
 
   Widget _buildLoanBadge() {

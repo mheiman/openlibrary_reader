@@ -6,6 +6,7 @@ import '../../../../core/network/api_constants.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/services/logging_service.dart';
 import '../../../authentication/data/datasources/auth_remote_data_source.dart';
+import '../../domain/entities/book_series.dart';
 import '../models/book_details_model.dart';
 import '../models/edition_model.dart';
 
@@ -70,6 +71,58 @@ class BookDetailsRemoteDataSource {
     } catch (e) {
       if (e is ServerException || e is NotFoundException) rethrow;
       throw ServerException('Failed to fetch work details: $e');
+    }
+  }
+
+  /// Series names by key (e.g. "OL357664L"), cached for the app session
+  final Map<String, String> _seriesNames = {};
+
+  /// Series a work belongs to, from the `series` entries of its /works JSON.
+  ///
+  /// The work only gives each series' key and the book's position, so the
+  /// names are fetched from `/series/<key>.json` (in parallel, cached). A series
+  /// whose name can't be fetched is left out.
+  Future<List<BookSeries>> fetchWorkSeries(Map<String, dynamic> workData) async {
+    final entries = workData['series'];
+    if (entries is! List) return const [];
+
+    final pending = <Future<BookSeries?>>[];
+    for (final entry in entries) {
+      if (entry is! Map) continue;
+      final series = entry['series'];
+      final key = series is Map ? series['key'] : null;
+      if (key is! String || key.isEmpty) continue;
+
+      final seriesId = key.replaceFirst('${ApiConstants.seriesEndpoint}/', '');
+      final position = entry['position']?.toString().trim();
+      pending.add(_fetchSeriesName(seriesId).then((name) => name == null
+          ? null
+          : BookSeries(
+              key: seriesId,
+              name: name,
+              position: (position == null || position.isEmpty) ? null : position,
+            )));
+    }
+
+    final results = await Future.wait(pending);
+    return results.whereType<BookSeries>().toList();
+  }
+
+  Future<String?> _fetchSeriesName(String seriesId) async {
+    final cached = _seriesNames[seriesId];
+    if (cached != null) return cached;
+
+    try {
+      final url = '${ApiConstants.openLibraryBaseUrl}${ApiConstants.seriesEndpoint}/$seriesId.json';
+      final response = await dioClient.get(url);
+      final name = response.statusCode == 200 && response.data is Map
+          ? (response.data['name'] as String?)?.trim()
+          : null;
+      if (name == null || name.isEmpty) return null;
+      return _seriesNames[seriesId] = name;
+    } catch (e) {
+      LoggingService.warning('fetchSeriesName($seriesId) failed: $e');
+      return null;
     }
   }
 

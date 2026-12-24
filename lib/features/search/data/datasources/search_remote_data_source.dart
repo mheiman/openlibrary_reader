@@ -46,6 +46,8 @@ class SearchRemoteDataSource {
         'lending_edition_s',
         'availability',
         'subject',
+        'series_key',
+        'series_position',
       ].join(','),
     };
 

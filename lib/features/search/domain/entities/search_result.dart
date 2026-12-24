@@ -45,6 +45,9 @@ class WorkSearchItem extends Equatable {
   final String? lendingEdition; // Edition ID that can be borrowed
   final String? availability;
   final List<String> subjects;
+  /// Position in each series the work belongs to, by series key
+  /// (e.g. {"OL357664L": "28"}); empty string when the position is unknown
+  final Map<String, String> seriesPositions;
 
   const WorkSearchItem({
     required this.workId,
@@ -57,6 +60,7 @@ class WorkSearchItem extends Equatable {
     this.lendingEdition,
     this.availability,
     this.subjects = const [],
+    this.seriesPositions = const {},
   });
 
   @override
@@ -71,6 +75,7 @@ class WorkSearchItem extends Equatable {
         lendingEdition,
         availability,
         subjects,
+        seriesPositions,
       ];
 
   /// Get cover image URL

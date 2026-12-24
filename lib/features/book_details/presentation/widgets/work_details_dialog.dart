@@ -11,6 +11,7 @@ import '../../../shelves/presentation/state/shelves_notifier.dart';
 import '../../../shelves/presentation/state/shelves_state.dart';
 import '../../../shelves/presentation/widgets/shelf_icon.dart';
 import '../../data/datasources/book_details_remote_data_source.dart';
+import '../../domain/entities/book_series.dart';
 
 /// Work details dialog (work-focused, not edition-focused)
 /// Recreates the old DetailScreen design
@@ -33,6 +34,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
   bool _isMoving = false;
   String? _description;
   bool _isLoadingDescription = false;
+  List<BookSeries> _series = const [];
 
   @override
   void initState() {
@@ -40,7 +42,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
     _shelvesNotifier = getIt<ShelvesNotifier>();
     _bookDetailsDataSource = getIt<BookDetailsRemoteDataSource>();
     _findCurrentShelf();
-    _fetchWorkDescription();
+    _fetchWorkData();
   }
 
   void _findCurrentShelf() {
@@ -55,44 +57,51 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
     }
   }
 
-  Future<void> _fetchWorkDescription() async {
-    // If book already has description, use it
-    if (widget.book.description != null && widget.book.description!.isNotEmpty) {
-      setState(() {
-        _description = widget.book.description;
-      });
-      return;
+  /// Fetch the work from the works API for its series, and for its
+  /// description if the book doesn't already have one
+  Future<void> _fetchWorkData() async {
+    final hasDescription =
+        widget.book.description != null && widget.book.description!.isNotEmpty;
+    if (hasDescription) {
+      _description = widget.book.description;
     }
 
-    // Otherwise fetch from work API
     if (widget.book.workId.isEmpty) {
       return;
     }
 
-    setState(() {
+    if (!hasDescription) {
       _isLoadingDescription = true;
-    });
+    }
 
     try {
       final workData = await _bookDetailsDataSource.fetchWorkDetails(
         workId: widget.book.workId,
       );
 
-      // Extract description from work data
-      String? description;
-      if (workData['description'] != null) {
-        if (workData['description'] is String) {
-          description = workData['description'] as String;
-        } else if (workData['description'] is Map && workData['description']['value'] != null) {
-          description = workData['description']['value'] as String;
+      if (!hasDescription) {
+        // Extract description from work data
+        String? description;
+        if (workData['description'] != null) {
+          if (workData['description'] is String) {
+            description = workData['description'] as String;
+          } else if (workData['description'] is Map && workData['description']['value'] != null) {
+            description = workData['description']['value'] as String;
+          }
+        }
+
+        if (mounted) {
+          setState(() {
+            _description = description;
+            _isLoadingDescription = false;
+          });
         }
       }
 
-      if (mounted) {
-        setState(() {
-          _description = description;
-          _isLoadingDescription = false;
-        });
+      // Series names need further requests, so they're shown once available
+      final series = await _bookDetailsDataSource.fetchWorkSeries(workData);
+      if (mounted && series.isNotEmpty) {
+        setState(() => _series = series);
       }
     } catch (e) {
       if (mounted) {
@@ -180,6 +189,53 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
             widget.book.title,
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          for (final series in _series)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      series.label,
+                      style: TextStyle(
+                        fontSize: 14, // Slightly smaller than the authors below
+                        color: Theme.of(context).colorScheme.onPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    icon: const Icon(Icons.search, size: 18),
+                    color: Theme.of(context).colorScheme.onPrimary,
+                    tooltip: 'Search for books in this series',
+                    padding: EdgeInsets.zero,
+                    // Shrink the button to the icon so it sits right after
+                    // the text; compact density would add width around it
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                    style: const ButtonStyle(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+
+                      // series_key is one of Open Library's search fields;
+                      // nothing on the local shelves can match it, so run
+                      // the Open Library search straight away.
+                      final searchUri = Uri(
+                        path: AppRoutes.search,
+                        queryParameters: {
+                          'query': 'series_key:${series.key}',
+                          'filter': 'all',
+                          'submit': 'true',
+                        },
+                      ).toString();
+                      context.push(searchUri);
+                    },
+                  ),
+                ],
+              ),
+            ),
           if (widget.book.authors.isNotEmpty)
             Stack(
               children: [

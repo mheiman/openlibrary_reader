@@ -11,6 +11,7 @@ import '../../../settings/domain/usecases/update_settings.dart';
 import '../../../settings/presentation/state/settings_notifier.dart';
 import '../../../settings/presentation/state/settings_state.dart';
 import '../../../shelves/domain/entities/book.dart';
+import '../../domain/entities/search_result.dart';
 import '../../../shelves/presentation/state/shelves_notifier.dart';
 import '../../../shelves/presentation/state/shelves_state.dart';
 import '../../../shelves/presentation/widgets/book_cover.dart';
@@ -58,6 +59,13 @@ class _SearchPageState extends State<SearchPage> {
   double _coverWidth = AppSettings.defaultCoverWidth;
   String _lastOpenLibraryQuery = ''; // Track the last OpenLibrary search query
   Uri? _lastProcessedUri; // Track the last processed URI to avoid re-applying params
+  // Whether to scroll to the Open Library results when they arrive. Off for
+  // searches started from a link (e.g. a series search from Book Info), where
+  // there's been no typing and the shelf matches at the top are part of the
+  // answer.
+  bool _scrollToOpenLibraryResults = true;
+  // For a series_key search, each result's position in that series by work ID
+  Map<String, String> _seriesPositions = {};
 
   @override
   void initState() {
@@ -132,6 +140,8 @@ class _SearchPageState extends State<SearchPage> {
 
       // Update book list if loaded
       if (state is SearchLoaded) {
+        _seriesPositions = _seriesPositionsFor(state.result.works);
+
         // Get all books on shelves, mapped by work ID
         final shelvesState = _shelvesNotifier.state;
         final shelfBooksByWorkId = <String, Book>{};
@@ -179,7 +189,7 @@ class _SearchPageState extends State<SearchPage> {
         _openLibraryBooks = _sortBooks(books);
 
         // Only auto-scroll for the first page
-        if (state.result.currentPage == 1) {
+        if (state.result.currentPage == 1 && _scrollToOpenLibraryResults) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             final ctx = _openLibraryHeaderKey.currentContext;
@@ -195,6 +205,21 @@ class _SearchPageState extends State<SearchPage> {
         }
       }
     });
+  }
+
+  /// For a `series_key:<id>` search, each work's position in that series.
+  /// Empty for any other search, so the badges only appear for series.
+  Map<String, String> _seriesPositionsFor(List<WorkSearchItem> works) {
+    final match = RegExp(r'^series_key:(\S+)$')
+        .firstMatch(_lastOpenLibraryQuery.trim());
+    if (match == null) return {};
+
+    final seriesKey = match.group(1)!;
+    return {
+      for (final work in works)
+        if (work.seriesPositions[seriesKey]?.isNotEmpty ?? false)
+          work.workId: work.seriesPositions[seriesKey]!,
+    };
   }
 
   void _onScroll() {
@@ -300,6 +325,9 @@ class _SearchPageState extends State<SearchPage> {
 
     final queryParam = uri.queryParameters['query'];
     final filterParam = uri.queryParameters['filter'];
+    // submit=true runs the Open Library search straight away, for queries
+    // (like series_key:...) that can't match anything on the local shelves
+    final submit = uri.queryParameters['submit'] == 'true';
 
     if (queryParam != null && queryParam.isNotEmpty) {
       // Only update if different from current values
@@ -326,13 +354,18 @@ class _SearchPageState extends State<SearchPage> {
         if (WidgetsBinding.instance.schedulerPhase == SchedulerPhase.idle) {
           setState(() {});
         }
+
+        if (submit) {
+          _performOpenLibrarySearch(scrollToResults: false);
+        }
       }
     }
   }
 
-  void _performOpenLibrarySearch() {
+  void _performOpenLibrarySearch({bool scrollToResults = true}) {
     final query = _searchController.text.trim();
     if (query.isNotEmpty) {
+      _scrollToOpenLibraryResults = scrollToResults;
       _searchFocusNode.unfocus();
       setState(() {
         _showOpenLibraryResults = true;
@@ -826,6 +859,7 @@ class _SearchPageState extends State<SearchPage> {
                             coverWidth: _coverWidth,
                             showChangeEdition: false,
                             showRelatedTitles: false,
+                            seriesPosition: _seriesPositions[book.workId],
                           );
                         },
                         childCount: _localResults.length,
@@ -876,6 +910,7 @@ class _SearchPageState extends State<SearchPage> {
                             coverWidth: _coverWidth,
                             showChangeEdition: false,
                             showRelatedTitles: false,
+                            seriesPosition: _seriesPositions[book.workId],
                           );
                         }, childCount: _openLibraryBooks.length),
                       ),

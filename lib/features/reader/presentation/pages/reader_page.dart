@@ -19,6 +19,7 @@ import '../../../book_details/data/datasources/book_details_remote_data_source.d
 import '../../../settings/presentation/state/settings_notifier.dart';
 import '../../../settings/presentation/state/settings_state.dart';
 import '../../../shelves/domain/entities/book.dart';
+import '../../../shelves/presentation/state/shelves_notifier.dart';
 import '../../../shelves/presentation/widgets/shelf_menu_button.dart';
 import '../state/reader_notifier.dart';
 import '../state/reader_state.dart';
@@ -801,6 +802,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           break;
         case 'NoReader':
           _showError('Book reader could not be loaded');
+          break;
+        case 'LoanReturned':
+          // Returned with "Return now" in the reader; drop the loan badge
+          // now rather than waiting for the (possibly stale) loans API
+          getIt<ShelvesNotifier>().markLoanReturned(
+            identifier: message['identifier'] as String?,
+            editionId: widget.bookId,
+          );
           break;
         case 'LoanExpired':
           if (_fullScreen) {

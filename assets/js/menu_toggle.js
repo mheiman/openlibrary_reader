@@ -2,6 +2,38 @@ if (window.__olMenuToggleInstalled) {
   console.log('menu_toggle.js already installed');
 } else {
   window.__olMenuToggleInstalled = true;
+
+// Tell the app when the loan is returned from inside the reader ("Return now"
+// in the loan banner), so it can drop the loan badge straight away rather
+// than wait for the loans API, which can be stale. The banner POSTs FormData
+// {action: 'return_loan', identifier} to /services/loans/loan with the global
+// fetch, and on success navigates away; the message is posted before the
+// response is handed back, so it goes out before that navigation.
+(function() {
+    var originalFetch = window.fetch;
+    if (typeof originalFetch !== 'function') return;
+
+    window.fetch = function(input, init) {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        var body = init && init.body;
+        var isReturn = url.indexOf('/services/loans/loan') !== -1 &&
+            typeof FormData !== 'undefined' && body instanceof FormData &&
+            body.get('action') === 'return_loan';
+        var result = originalFetch.apply(this, arguments);
+        if (!isReturn) return result;
+
+        var identifier = body.get('identifier');
+        return result.then(function(response) {
+            return response.clone().json().then(function(data) {
+                if (response.ok && data && data.success) {
+                    OLReader.postMessage(JSON.stringify(
+                        {type: 'LoanReturned', identifier: identifier}));
+                }
+            }).catch(function() {}).then(function() { return response; });
+        });
+    };
+})();
+
 function attachHandlers() {
     if ($(document.body).hasClass("OLReaderInited")) return;
 

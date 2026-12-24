@@ -46,6 +46,12 @@ class ShelvesNotifier extends ChangeNotifier {
   /// Map of edition ID to loan data
   Map<String, dynamic> _userLoans = {};
 
+  /// Loans returned in the reader, by Internet Archive identifier (ocaid):
+  /// the `loaned_at` of the returned loan. The loans API can be stale for a
+  /// while after a return, so loans for these books that started at or
+  /// before that time are ignored; a new loan of the same book still shows.
+  final Map<String, num> _returnedLoans = {};
+
   /// Track which shelves are currently being refreshed to prevent race conditions
   final Set<String> _refreshingShelves = {};
 
@@ -505,7 +511,8 @@ class ShelvesNotifier extends ChangeNotifier {
 
     // Update loans data if successful
     if (loansResult.isRight()) {
-      _userLoans = (loansResult as Right).value as Map<String, dynamic>;
+      _userLoans = _withoutReturnedLoans(
+          (loansResult as Right).value as Map<String, dynamic>);
     }
 
     // Handle results
@@ -598,7 +605,8 @@ class ShelvesNotifier extends ChangeNotifier {
 
       // Update loans data if successful
       if (loansResult.isRight()) {
-        _userLoans = (loansResult as Right).value as Map<String, dynamic>;
+        _userLoans = _withoutReturnedLoans(
+          (loansResult as Right).value as Map<String, dynamic>);
       }
 
       result.fold(
@@ -924,7 +932,7 @@ class ShelvesNotifier extends ChangeNotifier {
         // Don't emit error state for loans - just keep existing loans
       },
       (loans) {
-        _userLoans = loans;
+        _userLoans = _withoutReturnedLoans(loans);
         // Trigger a rebuild to update loan badges
         if (_state is ShelvesLoaded) {
           final currentState = _state as ShelvesLoaded;
@@ -932,6 +940,55 @@ class ShelvesNotifier extends ChangeNotifier {
         }
       },
     );
+  }
+
+  /// Record that the loan for a book was returned in the reader, and drop it
+  /// so its loan badge disappears straight away.
+  ///
+  /// [identifier] is the Internet Archive identifier the reader returned;
+  /// [editionId] is the edition the reader was opened for. Either may match
+  /// the loan.
+  void markLoanReturned({String? identifier, String? editionId}) {
+    final nowSeconds = DateTime.now().millisecondsSinceEpoch / 1000;
+    var changed = false;
+
+    _userLoans.removeWhere((loanEditionId, loan) {
+      final ocaid = loan is Map ? loan['ocaid'] as String? : null;
+      final matches = (editionId != null && loanEditionId == editionId) ||
+          (identifier != null && ocaid == identifier);
+      if (matches && ocaid != null) {
+        final loanedAt = loan is Map ? loan['loaned_at'] : null;
+        _returnedLoans[ocaid] = loanedAt is num ? loanedAt : nowSeconds;
+      }
+      changed |= matches;
+      return matches;
+    });
+
+    // Not in the list (e.g. borrowed since the last refresh): remember the
+    // return anyway so a stale refresh doesn't bring it back
+    if (identifier != null && !_returnedLoans.containsKey(identifier)) {
+      _returnedLoans[identifier] = nowSeconds;
+    }
+
+    LoggingService.debug(
+        'markLoanReturned($identifier, $editionId) - removed: $changed');
+
+    if (changed && _state is ShelvesLoaded) {
+      _emit((_state as ShelvesLoaded).copyWith());
+    }
+  }
+
+  /// [loans] without loans returned in the reader (see [_returnedLoans])
+  Map<String, dynamic> _withoutReturnedLoans(Map<String, dynamic> loans) {
+    if (_returnedLoans.isEmpty) return loans;
+    return Map.of(loans)
+      ..removeWhere((_, loan) {
+        if (loan is! Map) return false;
+        final returnedLoanedAt = _returnedLoans[loan['ocaid']];
+        if (returnedLoanedAt == null) return false;
+        final loanedAt = loan['loaned_at'];
+        return loanedAt is! num || loanedAt <= returnedLoanedAt;
+      });
   }
 
   /// Get loan data for a specific edition ID

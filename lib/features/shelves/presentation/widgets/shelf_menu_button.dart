@@ -7,6 +7,7 @@ import '../state/shelves_notifier.dart';
 import '../state/shelves_state.dart';
 import 'add_to_list_dialog.dart';
 import 'remove_from_list_dialog.dart';
+import 'shelf_icon.dart';
 
 /// A reusable popup menu button for managing book shelves and lists.
 ///
@@ -130,7 +131,7 @@ class ShelfMenuButton extends StatelessWidget {
         PopupMenuItem<String>(
           value: shelf.key,
           enabled: shelf.key != currentShelfKey,
-          child: Text(shelf.name),
+          child: ShelfMenuLabel(shelf: shelf),
         ),
       );
     }

@@ -56,6 +56,7 @@ dependencies:
   quiver: ^3.0.1
   keep_screen_on: ^6.0.0
   package_info_plus: ^10.1.0
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -87,6 +88,7 @@ flutter:
     - assets/js/
     - assets/css/
     - assets/html/
+    - assets/icons/shelves/
 
   fonts:
     - family: OLReaderIcons

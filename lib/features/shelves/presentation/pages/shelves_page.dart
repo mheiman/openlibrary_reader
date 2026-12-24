@@ -12,6 +12,7 @@ import '../../domain/entities/shelf.dart';
 import '../state/shelves_notifier.dart';
 import '../state/shelves_state.dart';
 import '../widgets/lists_view.dart';
+import '../widgets/shelf_icon.dart';
 import '../widgets/shelf_sort_dialog.dart';
 import '../widgets/shelf_view.dart';
 
@@ -297,20 +298,36 @@ class _ShelvesPageState extends State<ShelvesPage>
     return null;
   }
 
+  /// Tab icons are left out on compact (phone-width) windows to save space.
+  /// 600 is Material Design's compact window size class breakpoint.
+  bool get _showTabIcons => MediaQuery.sizeOf(context).width >= 600;
+
   Widget _buildTab(Shelf shelf) {
+    final name = Text(
+      shelf.name,
+      maxLines: 3,
+      textAlign: TextAlign.center,
+      overflow: TextOverflow.ellipsis,
+      softWrap: true,
+    );
+
     return Tab(
       child: Wrap(
         spacing: 5,
         alignment: WrapAlignment.center,
         runAlignment: WrapAlignment.center,
         children: [
-          Text(
-            shelf.name,
-            maxLines: 3,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            softWrap: true,
-          ),
+          if (_showTabIcons)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ShelfIcon(shelfKey: shelf.key),
+                const SizedBox(width: 8),
+                Flexible(child: name),
+              ],
+            )
+          else
+            name,
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -352,7 +369,16 @@ class _ShelvesPageState extends State<ShelvesPage>
     return Tab(
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text('Lists ($listCount)'),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_showTabIcons) ...[
+              const ShelfIcon(shelfKey: ShelfIcon.listsKey),
+              const SizedBox(width: 8),
+            ],
+            Text('Lists ($listCount)'),
+          ],
+        ),
       ),
     );
   }

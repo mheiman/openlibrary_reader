@@ -20,6 +20,7 @@ import '../../../settings/presentation/state/settings_state.dart';
 import '../../domain/entities/book.dart';
 import '../state/shelves_notifier.dart';
 import '../state/shelves_state.dart';
+import 'shelf_icon.dart';
 import 'add_to_list_dialog.dart';
 import 'grid_item_card.dart';
 import 'remove_from_list_dialog.dart';
@@ -525,7 +526,7 @@ class _BookCoverState extends State<BookCover> {
           PopupMenuItem<String>(
             value: shelf.key,
             enabled: shelf.key != actualCurrentShelfKey,
-            child: Text(shelf.name),
+            child: ShelfMenuLabel(shelf: shelf),
           ),
         );
       }

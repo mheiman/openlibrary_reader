@@ -9,6 +9,7 @@ import '../../../../core/router/app_routes.dart';
 import '../../../shelves/domain/entities/book.dart';
 import '../../../shelves/presentation/state/shelves_notifier.dart';
 import '../../../shelves/presentation/state/shelves_state.dart';
+import '../../../shelves/presentation/widgets/shelf_icon.dart';
 import '../../data/datasources/book_details_remote_data_source.dart';
 
 /// Work details dialog (work-focused, not edition-focused)
@@ -403,7 +404,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
                 PopupMenuItem<String>(
                   value: shelf.key,
                   enabled: shelf.key != _currentShelfKey,
-                  child: Text(shelf.name),
+                  child: ShelfMenuLabel(shelf: shelf),
                 ),
               );
             }
@@ -454,7 +455,7 @@ class _WorkDetailsDialogState extends State<WorkDetailsDialog> {
           return state.shelvesForMenu().map((shelf) {
             return PopupMenuItem<String>(
               value: shelf.key,
-              child: Text(shelf.name),
+              child: ShelfMenuLabel(shelf: shelf),
             );
           }).toList();
         },

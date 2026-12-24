@@ -111,6 +111,10 @@ class _ShelfViewState extends State<ShelfView> {
             : AppSettings.defaultCoverWidth;
 
         return BookGrid(
+          // Saves this shelf's scroll offset in the route's PageStorage, so it
+          // survives switching tabs (TabBarView disposes off-screen tabs) and
+          // rebuilds while visiting other pages such as search.
+          key: PageStorageKey<String>('shelf-${widget.shelf.key}'),
           books: books,
           currentShelfKey: widget.shelf.key,
           coverWidth: coverWidth,

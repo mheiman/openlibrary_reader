@@ -96,6 +96,7 @@ class _ListsViewState extends State<ListsView> {
           final selectedListUrl = state is ShelvesLoaded ? state.selectedListUrl : null;
 
           return ListView.separated(
+            key: const PageStorageKey<String>('list-folders'),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: widget.bookLists.length,
@@ -204,6 +205,8 @@ class _ListsViewState extends State<ListsView> {
                 : AppSettings.defaultCoverWidth;
 
             return ListItemGrid(
+              // Keep a separate saved scroll offset for each list (see ShelfView).
+              key: PageStorageKey<String>('list-${state.selectedListUrl}'),
               items: state.listBooks,
               currentShelfKey: '', // Lists don't have a shelf key
               coverWidth: coverWidth,

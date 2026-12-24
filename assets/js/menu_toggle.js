@@ -65,6 +65,15 @@ function attachHandlers() {
 
     if (br.mode === 2) br.trigger("2PageViewSelected");
     $(document.body).addClass("OLReaderInited");
+    // Disable BookReader's own chrome auto-hiding in every mode: the app
+    // shows and hides the chrome itself via toggleNav(), and the two fight.
+    // (BookReader also misjudges iPadOS WKWebView as hover-capable, so it
+    // would auto-hide even in 2up, where it's meant to be off for touch.)
+    if (typeof br.shouldAutoHideChrome === 'function') {
+        br.shouldAutoHideChrome = function() { return false; };
+        if (typeof br.updateChromeAutoHiding === 'function') br.updateChromeAutoHiding();
+        if (typeof br.resizeBRcontainer === 'function') br.resizeBRcontainer();
+    }
 }
 
 function attachLeafEdgeHandler() {
